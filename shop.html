@@ -24,7 +24,7 @@ nav{display:flex;flex-wrap:wrap;gap:6px}nav button{width:auto;padding:7px 11px}n
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 const db=supabase.createClient("https://pkxtgfbvxjodpvgafram.supabase.co","sb_publishable_eqboYQtooylhbIanjLR8Bw_5dsgMAc7");
-let user=null,shops=[],shop=null,menu=[],mine=[],cart={};
+let user=null,shops=[],shop=null,menu=[],mine=[],cart={},linked=new URLSearchParams(location.search).get("shop");
 const $=i=>document.getElementById(i),v=i=>$(i).value.trim();
 const esc=t=>String(t??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const say=t=>$("msg").textContent=t,check=r=>{if(r.error)throw r.error;return r.data};
@@ -35,12 +35,13 @@ const price=d=>{const on=d.deal_pct&&(d.deal_when=="daily"||(d.deal_when=="weeke
 async function load(){
  shops=check(await db.from("shops").select("*").order("name"));
  mine=user?check(await db.from("orders").select("*").eq("customer_id",user.id).order("created_at",{ascending:false})):[];
+ if(linked){const s=shops.find(s=>s.id==linked);linked=null;if(s){shop=s;menu=check(await db.from("menu_items").select("*").eq("shop_id",s.id))}}
  render();
 }
 function render(){
  let h="";
- if(shop){h=`<button data-a="back">Back</button><h1>${esc(shop.name)}</h1><small>${esc(shop.address)} ${esc(shop.hours)}</small>`+(shop.phone?`<p><a href="tel:${esc(shop.phone)}">Call ${esc(shop.phone)}</a></p>`:"")+menu.map(d=>`<div class="card">${img(d.photo_url)}<div><b>${esc(d.name)}</b><small>₦${price(d).toLocaleString()}</small></div>${d.sold_out?"Sold out":`<button data-a="add" data-id="${d.id}">Add (${cart[d.id]||0})</button>`}</div>`).join("")+
-  (!shop.is_open?"<p>Not taking orders right now.</p>":user?inp("cn","Your name")+inp("cp","Phone number",'type="tel"')+`<button class="go" data-a="order">Order, pay on delivery</button>`:"<p>Go back and log in to order.</p>");
+ if(shop){h=`<button data-a="back">Back</button><h1>${esc(shop.name)}${shop.verified?" ✔":""}</h1><small>${esc(shop.address)} ${esc(shop.hours)}</small>`+(shop.phone?`<p><a href="tel:${esc(shop.phone)}">Call ${esc(shop.phone)}</a></p>`:"")+menu.map(d=>`<div class="card">${img(d.photo_url)}<div><b>${esc(d.name)}</b><small>₦${price(d).toLocaleString()}${d.portions!=null?", "+d.portions+" left":""}</small>${(d.extras||[]).map(x=>`<label><input type="checkbox" style="width:auto" data-dish="${d.id}" value="${esc(x.n)}"> ${esc(x.n)} +₦${x.p}</label><br>`).join("")}</div>${d.sold_out||d.portions===0?"Sold out":`<button data-a="add" data-id="${d.id}">Add (${cart[d.id]||0})</button>`}</div>`).join("")+
+  (!shop.is_open?"<p>Not taking orders right now.</p>":user?inp("cn","Your name")+inp("cp","Phone number",'type="tel"')+"<small>For later? Pick date and time (optional)</small>"+inp("when","Order time",'type="datetime-local"')+`<button class="go" data-a="order">Order, pay on delivery</button>`:"<p>Go back and log in to order.</p>");
  }else{
   h=`<h1>Order food</h1>`+(user?`<button data-a="out">Log out</button>`:inp("email","Email",'type="email"')+inp("pass","Password",'type="password"')+`<button class="go" data-a="login">Log in</button><button data-a="signup">Create account</button>`)+shops.map(s=>`<div class="card">${img(s.photo_url)}<div><b>${esc(s.name)}</b><small>${esc(s.food_type)}</small></div><button data-a="open" data-id="${s.id}">View</button></div>`).join("")+
   (mine.length?`<h2>My orders</h2><button data-a="refresh">Refresh</button>`+mine.map(o=>`<div class="card"><div><b>Code ${esc(o.code)}</b><small>${esc(o.items)} ₦${Number(o.amount).toLocaleString()} · ${o.status}${o.status=="accepted"?", about "+o.prep_min+" min":""}</small></div>${o.status=="sent"?`<button data-a="got" data-id="${o.id}">Received</button>`:""}</div>`).join(""):"");
@@ -57,8 +58,8 @@ document.body.onclick=async e=>{
   if(a=="login")check(await db.auth.signInWithPassword({email:v("email"),password:$("pass").value}));
   if(a=="out")check(await db.auth.signOut());
   if(a=="open"){shop=shops.find(s=>s.id==id);cart={};menu=check(await db.from("menu_items").select("*").eq("shop_id",id));render()}
-  if(a=="order"){const items=Object.entries(cart).map(([id,qty])=>({id,qty}));if(!items.length)throw new Error("Add an item first.");
-   const code=check(await db.rpc("place_order",{shop:shop.id,cart:items,cname:v("cn"),contact:v("cp")}));shop=null;cart={};await load();say("Order sent. Your code is "+code)}
+  if(a=="order"){const items=Object.entries(cart).map(([id,qty])=>({id,qty,extras:[...document.querySelectorAll(`[data-dish="${id}"]:checked`)].map(c=>c.value)}));if(!items.length)throw new Error("Add an item first.");
+   const code=check(await db.rpc("place_order",{shop:shop.id,cart:items,cname:v("cn"),contact:v("cp"),want:v("when")?new Date(v("when")).toISOString():null}));shop=null;cart={};await load();say("Order sent. Your code is "+code)}
   if(a=="got"){check(await db.rpc("confirm_received",{o:id}));await load()}
   if(a=="refresh")await load();
  }catch(err){say(err.message)}
