@@ -1,71 +1,82 @@
 <!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Order food</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Order food</title>
 <style>
-:root{--bg:#f6f8fa;--card:#fff;--ink:#1f2328;--mut:#59636e;--line:#d1d9e0;--pri:#1f883d;color-scheme:light}
-@media(prefers-color-scheme:dark){:root{--bg:#0d1117;--card:#151b23;--ink:#f0f6fc;--mut:#9198a1;--line:#3d444d;color-scheme:dark}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
-main{max-width:520px;margin:auto;padding:16px}
-input,select,button{font:inherit;color:inherit;width:100%;padding:11px;margin-bottom:10px;border:1px solid var(--line);border-radius:6px;background:var(--card)}
-button{font-weight:600;cursor:pointer}.go{background:var(--pri);color:#fff}
-.card{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:10px}
-.card div{flex:1}.card button{width:auto;margin:0;padding:6px 10px}
-img{width:64px;height:64px;border-radius:8px;object-fit:cover}small{display:block;color:var(--mut)}
-nav{display:flex;flex-wrap:wrap;gap:6px}nav button{width:auto;padding:7px 11px}nav .on{background:var(--pri);color:#fff}
-.card.col{display:block}
-</style>
-</head>
-<body>
+:root{--bg:#f6f6f7;--card:#fff;--ink:#1b1a1f;--mut:#6b6872;--line:#e4e2e8;--pri:#d9480f;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#111014;--card:#1c1a21;--ink:#f3f1f6;--mut:#a5a1af;--line:#332f3c;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+main{max-width:560px;margin:auto;padding:16px}h1{margin:4px 0 12px}h2{margin:22px 0 8px;font-size:1.15rem}
+input,select,button{font:inherit;color:inherit;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:11px;width:100%;margin-bottom:8px}
+button{font-weight:600}.go{background:var(--pri);border-color:var(--pri);color:#fff}
+.box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:12px}
+.cover{width:100%;height:150px;object-fit:cover;border-radius:12px}.thumb{width:72px;height:72px;object-fit:cover;border-radius:12px}
+.row{display:flex;gap:12px;align-items:center}.row>div{flex:1}.row button{width:44px;margin:0}
+small{display:block;color:var(--mut)}label{display:block}input[type=checkbox]{width:auto}
+</style></head><body>
 <main><div id="view">Loading…</div><p id="msg" role="status"></p></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 const db=supabase.createClient("https://pkxtgfbvxjodpvgafram.supabase.co","sb_publishable_eqboYQtooylhbIanjLR8Bw_5dsgMAc7");
-let user=null,shops=[],shop=null,menu=[],mine=[],cart={},linked=new URLSearchParams(location.search).get("shop");
+let user=null,shops=[],reviews=[],shop=null,menu=[],mine=[],chat=[],asks=[],cart={},here=null,term="",linked=new URLSearchParams(location.search).get("shop");
 const $=i=>document.getElementById(i),v=i=>$(i).value.trim();
 const esc=t=>String(t??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const say=t=>$("msg").textContent=t,check=r=>{if(r.error)throw r.error;return r.data};
 const inp=(id,l,x="")=>`<input id="${id}" placeholder="${l}" aria-label="${l}" ${x}>`;
-const img=u=>u?`<img src="${esc(u)}" alt="">`:"";
-const day=new Date().getDay();
-const price=d=>{const on=d.deal_pct&&(d.deal_when=="daily"||(d.deal_when=="weekends")==(day==0||day==6));return Math.round(d.price*(100-(on?d.deal_pct:0)))/100};
-async function load(){
- shops=check(await db.from("shops").select("*").order("name"));
- mine=user?check(await db.from("orders").select("*").eq("customer_id",user.id).order("created_at",{ascending:false})):[];
- if(linked){const s=shops.find(s=>s.id==linked);linked=null;if(s){shop=s;menu=check(await db.from("menu_items").select("*").eq("shop_id",s.id))}}
- render();
+const naira=n=>"₦"+Number(n).toLocaleString();
+const price=d=>{const day=new Date().getDay(),on=d.deal_pct&&(d.deal_when=="daily"||(d.deal_when=="weekends")==(day==0||day==6));return Math.round(d.price*(100-(on?d.deal_pct:0)))/100};
+const km=s=>{if(!here||s.lat==null)return null;const r=Math.PI/180,a=Math.sin((s.lat-here.latitude)*r/2)**2+Math.cos(here.latitude*r)*Math.cos(s.lat*r)*Math.sin((s.lng-here.longitude)*r/2)**2;return 12742*Math.asin(Math.sqrt(a))};
+const stars=id=>{const r=reviews.filter(r=>r.shop_id==id);return r.length?"★ "+(r.reduce((a,r)=>a+(r.taste+r.neatness+r.service)/3,0)/r.length).toFixed(1)+" ("+r.length+")":"New"};
+const total=()=>menu.reduce((a,d)=>{const c=cart[d.id];return c?a+c.qty*(price(d)+(d.extras||[]).filter(e=>c.ex.has(e.n)).reduce((t,e)=>t+e.p,0)):a},0);
+function shopList(){
+ const t=term.toLowerCase(),l=shops.filter(s=>(s.name+" "+s.food_type+" "+s.address).toLowerCase().includes(t));
+ if(here)l.sort((a,b)=>(km(a)??1e9)-(km(b)??1e9));
+ return l.map(s=>`<div class="box">${s.photo_url?`<img class="cover" src="${esc(s.photo_url)}" alt="">`:""}<b>${esc(s.name)}${s.verified?" ✔":""}</b><small>${esc(s.food_type)} · ${stars(s.id)}${km(s)!=null?" · "+km(s).toFixed(1)+" km":""}${s.is_open?"":" · Closed"}</small><button class="go" data-a="open" data-id="${s.id}">View menu</button></div>`).join("")||"<p>No shops found.</p>";
 }
+const orders=()=>mine.map(o=>`<div class="box"><b>Code ${esc(o.code)}</b><small>${esc(o.items)} ${naira(o.amount)} · ${o.status}${o.status=="accepted"?", about "+o.prep_min+" min":""}</small>${o.status=="sent"?`<button class="go" data-a="got" data-id="${o.id}">I received it</button>`:""}${o.status=="done"&&!reviews.some(r=>r.order_id==o.id)?["Taste","Neatness","Service"].map((k,i)=>`<select id="r${i}${o.id}" aria-label="${k}"><option value="">Rate ${k.toLowerCase()}</option><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select>`).join("")+inp("rt"+o.id,"Your review")+`<button data-a="review" data-id="${o.id}">Post review</button>`:""}</div>`).join("");
 function render(){
- let h="";
- if(shop){h=`<button data-a="back">Back</button><h1>${esc(shop.name)}${shop.verified?" ✔":""}</h1><small>${esc(shop.address)} ${esc(shop.hours)}</small>`+(shop.phone?`<p><a href="tel:${esc(shop.phone)}">Call ${esc(shop.phone)}</a></p>`:"")+menu.map(d=>`<div class="card">${img(d.photo_url)}<div><b>${esc(d.name)}</b><small>₦${price(d).toLocaleString()}${d.portions!=null?", "+d.portions+" left":""}</small>${(d.extras||[]).map(x=>`<label><input type="checkbox" style="width:auto" data-dish="${d.id}" value="${esc(x.n)}"> ${esc(x.n)} +₦${x.p}</label><br>`).join("")}</div>${d.sold_out||d.portions===0?"Sold out":`<button data-a="add" data-id="${d.id}">Add (${cart[d.id]||0})</button>`}</div>`).join("")+
-  (!shop.is_open?"<p>Not taking orders right now.</p>":user?inp("cn","Your name")+inp("cp","Phone number",'type="tel"')+"<small>For later? Pick date and time (optional)</small>"+inp("when","Order time",'type="datetime-local"')+`<button class="go" data-a="order">Order, pay on delivery</button>`:"<p>Go back and log in to order.</p>");
- }else{
-  h=`<h1>Order food</h1>`+(user?`<button data-a="out">Log out</button>`:inp("email","Email",'type="email"')+inp("pass","Password",'type="password"')+`<button class="go" data-a="login">Log in</button><button data-a="signup">Create account</button>`)+shops.map(s=>`<div class="card">${img(s.photo_url)}<div><b>${esc(s.name)}</b><small>${esc(s.food_type)}</small></div><button data-a="open" data-id="${s.id}">View</button></div>`).join("")+
-  (mine.length?`<h2>My orders</h2><button data-a="refresh">Refresh</button>`+mine.map(o=>`<div class="card"><div><b>Code ${esc(o.code)}</b><small>${esc(o.items)} ₦${Number(o.amount).toLocaleString()} · ${o.status}${o.status=="accepted"?", about "+o.prep_min+" min":""}</small></div>${o.status=="sent"?`<button data-a="got" data-id="${o.id}">Received</button>`:""}</div>`).join(""):"");
+ if(!shop){
+  $("view").innerHTML=`<h1>Order food</h1>`+(user?"":inp("email","Email",'type="email"')+inp("pass","Password",'type="password"')+`<button class="go" data-a="login">Log in</button><button data-a="signup">Create account</button>`)+inp("q","Search food or shop",`value="${esc(term)}"`)+`<button data-a="near">${here?"Sorted by distance":"Show shops near me"}</button><div id="list">${shopList()}</div>`+(mine.length?`<h2>My orders</h2><div id="orders">${orders()}</div>`:"")+(user?`<button data-a="out">Log out</button>`:"");
+  return;
  }
- $("view").innerHTML=h;
+ const s=shop;
+ $("view").innerHTML=`<button data-a="back">‹ All shops</button>${s.photo_url?`<img class="cover" src="${esc(s.photo_url)}" alt="">`:""}<h1>${esc(s.name)}${s.verified?" ✔":""}</h1><small>${stars(s.id)} · ${esc(s.address)} · ${esc(s.hours)}</small><p>${esc(s.about)}</p>`+(s.phone?`<p><a href="tel:${esc(s.phone)}">Call ${esc(s.phone)}</a></p>`:"")+
+ `<h2>Menu</h2>`+menu.map(d=>`<div class="box row">${d.photo_url?`<img class="thumb" src="${esc(d.photo_url)}" alt="">`:""}<div><b>${esc(d.name)}</b><small>${esc(d.description)}</small>${naira(price(d))}${d.portions!=null?`<small>${d.portions} left</small>`:""}${(d.extras||[]).map(e=>`<label><input type="checkbox" data-dish="${d.id}" value="${esc(e.n)}" ${cart[d.id]?.ex.has(e.n)?"checked":""}> ${esc(e.n)} +${naira(e.p)}</label>`).join("")}</div>${d.sold_out||d.portions===0?"Sold out":`<button data-a="less" data-id="${d.id}" aria-label="Remove one">−</button><b id="n${d.id}">${cart[d.id]?.qty||0}</b><button data-a="add" data-id="${d.id}" aria-label="Add one">+</button>`}</div>`).join("")+
+ `<div class="box"><b>Total: <span id="total">${naira(total())}</span></b>`+(!s.is_open?"<p>Not taking orders now.</p>":user?inp("cn","Your name")+inp("cp","Phone number",'type="tel"')+`<small>For later? Pick a time (optional)</small>`+inp("when","Order time",'type="datetime-local"')+`<button class="go" data-a="order">Order, pay on delivery</button>`:"<p>Go back and log in to order.</p>")+`</div>`+
+ (user?`<h2>Chat with seller</h2>`+chat.map(m=>`<div class="box"><small>${m.sender==user.id?"You":"Seller"}</small>${esc(m.body)}</div>`).join("")+inp("cm","Message")+`<button data-a="chat">Send</button><h2>Book a table or event</h2>`+asks.map(q=>`<div class="box">${esc(q.body)}<small>${q.reply?"Seller: "+esc(q.reply):"Waiting for reply"}</small></div>`).join("")+inp("bw","Date and time",'type="datetime-local"')+inp("bg","Number of guests",'type="number" min="1"')+inp("bn","Notes, or who it is a gift for")+`<button data-a="book">Send booking request</button>`:"")+
+ `<h2>Reviews</h2>`+(reviews.filter(r=>r.shop_id==s.id).map(r=>`<div class="box"><b>Taste ${r.taste} · Neatness ${r.neatness} · Service ${r.service}</b><small>${esc(r.body)}</small></div>`).join("")||"<small>No reviews yet.</small>");
 }
+async function extra(){
+ menu=check(await db.from("menu_items").select("*").eq("shop_id",shop.id).order("name"));chat=[];asks=[];
+ if(user){const q=t=>db.from(t).select("*").eq("shop_id",shop.id).eq("customer_id",user.id).order("created_at");chat=check(await q("messages"));asks=check(await q("inquiries"))}
+}
+async function load(){
+ shops=check(await db.from("shops").select("*").order("name"));reviews=check(await db.from("reviews").select("*"));
+ mine=user?check(await db.from("orders").select("*").eq("customer_id",user.id).order("created_at",{ascending:false})):[];
+ if(linked){shop=shops.find(s=>s.id==linked)||null;linked=null}
+ if(shop)await extra();render();
+}
+document.body.oninput=e=>{if(e.target.id=="q"){term=e.target.value;$("list").innerHTML=shopList()}};
+document.body.onchange=e=>{const id=e.target.dataset.dish;if(!id)return;const c=cart[id]=cart[id]||{qty:0,ex:new Set()};e.target.checked?c.ex.add(e.target.value):c.ex.delete(e.target.value);$("total").textContent=naira(total())};
 document.body.onclick=async e=>{
  const b=e.target.closest("button");if(!b)return;const a=b.dataset.a,id=b.dataset.id;say("");
- if(a=="add"){cart[id]=Math.min((cart[id]||0)+1,20);b.textContent=`Add (${cart[id]})`;return}
- if(a=="back"){shop=null;render();return}
+ if(a=="add"||a=="less"){const c=cart[id]=cart[id]||{qty:0,ex:new Set()},max=Math.min(menu.find(d=>d.id==id).portions??20,20);c.qty=Math.max(0,Math.min(max,c.qty+(a=="add"?1:-1)));$("n"+id).textContent=c.qty;$("total").textContent=naira(total());return}
+ if(a=="back"){shop=null;cart={};render();return}
  b.disabled=true;
  try{
   if(a=="signup"){const r=check(await db.auth.signUp({email:v("email"),password:$("pass").value,options:{emailRedirectTo:location.href.split(/[?#]/)[0]}}));if(!r.session)say("Check your email to confirm.")}
   if(a=="login")check(await db.auth.signInWithPassword({email:v("email"),password:$("pass").value}));
   if(a=="out")check(await db.auth.signOut());
-  if(a=="open"){shop=shops.find(s=>s.id==id);cart={};menu=check(await db.from("menu_items").select("*").eq("shop_id",id));render()}
-  if(a=="order"){const items=Object.entries(cart).map(([id,qty])=>({id,qty,extras:[...document.querySelectorAll(`[data-dish="${id}"]:checked`)].map(c=>c.value)}));if(!items.length)throw new Error("Add an item first.");
-   const code=check(await db.rpc("place_order",{shop:shop.id,cart:items,cname:v("cn"),contact:v("cp"),want:v("when")?new Date(v("when")).toISOString():null}));shop=null;cart={};await load();say("Order sent. Your code is "+code)}
+  if(a=="near"){const p=await new Promise((ok,no)=>navigator.geolocation.getCurrentPosition(ok,()=>no(new Error("Allow location and try again."))));here=p.coords;render()}
+  if(a=="open"){shop=shops.find(s=>s.id==id);cart={};await extra();render();scrollTo(0,0)}
+  if(a=="order"){const items=Object.entries(cart).filter(([,c])=>c.qty).map(([id,c])=>({id,qty:c.qty,extras:[...c.ex]}));if(!items.length)throw new Error("Add an item first.");
+   const code=check(await db.rpc("place_order",{shop:shop.id,cart:items,cname:v("cn"),contact:v("cp"),want:v("when")?new Date(v("when")).toISOString():null}));shop=null;cart={};await load();say("Order sent. Your code is "+code);$("msg").scrollIntoView()}
+  if(a=="chat"&&v("cm")){check(await db.from("messages").insert({shop_id:shop.id,customer_id:user.id,body:v("cm")}));await extra();render()}
+  if(a=="book"){if(!v("bw")||!(+v("bg")>0))throw new Error("Choose a date and number of guests.");check(await db.from("inquiries").insert({shop_id:shop.id,body:`Booking: ${new Date(v("bw")).toLocaleString()}, ${v("bg")} guests. ${v("bn")}`}));await extra();render();say("Booking request sent.")}
   if(a=="got"){check(await db.rpc("confirm_received",{o:id}));await load()}
-  if(a=="refresh")await load();
+  if(a=="review"){const [taste,neatness,service]=[0,1,2].map(i=>+v("r"+i+id));if(!taste||!neatness||!service)throw new Error("Rate all three.");check(await db.from("reviews").insert({order_id:id,shop_id:mine.find(o=>o.id==id).shop_id,taste,neatness,service,body:v("rt"+id)}));await load();say("Thank you for your review.")}
  }catch(err){say(err.message)}
  b.disabled=false;
 };
+setInterval(async()=>{if(!user||shop)return;const r=await db.from("orders").select("*").eq("customer_id",user.id).order("created_at",{ascending:false});
+ if(r.data&&JSON.stringify(r.data.map(o=>o.status))!=JSON.stringify(mine.map(o=>o.status))){mine=r.data;render()}},20000);
 db.auth.onAuthStateChange((event,session)=>{const next=session?.user??null;if(event!="INITIAL_SESSION"&&next?.id===user?.id)return;user=next;setTimeout(()=>load().catch(err=>say(err.message)))});
-</script>
-</body>
-</html>
+</script></body></html>
