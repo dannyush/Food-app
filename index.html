@@ -85,6 +85,7 @@ function render(){
  if(shop&&tab!="Shop"&&tab!="Menu")h=page();
  if(shop&&tab=="Menu"&&menu.length)h+=`<h3>Portions and extras</h3><select id="ed" aria-label="Dish">${menu.map(d=>`<option value="${d.id}">${esc(d.name)} (${d.portions??"no limit"})</option>`).join("")}</select>${field("por","Portions left (empty = no limit)","",'type="number" min="0"')}${field("ext","Extras, e.g. Chicken:500, Plantain:300")}<button data-a="stockx">Save portions and extras</button>`;
  if(shop?.verified&&tab=="Shop")h="<small>✔ Verified business</small>"+h;
+ if(shop&&tab=="Shop")h+=`<button data-a="geo">${shop.lat?"Update":"Set"} shop location (tap while at your shop)</button>`;
  $("view").innerHTML=(shop?nav():"")+h+`<button data-a="out">Log out</button>`;
 }
 const showQR=()=>{if($("qr")&&!$("qr").firstChild)new QRCode($("qr"),{text:location.origin+location.pathname.replace(/[^/]*$/,"")+"shop.html?shop="+shop.id,width:200,height:200})};
@@ -130,6 +131,7 @@ document.body.onclick=async e=>{
   if(a=="csv"){const q=t=>'"'+String(t??"").replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';const rows=x.orders.filter(o=>["done","sent"].includes(o.status)).map(o=>[o.created_at,o.code,o.items,o.amount,o.pay].map(q).join(","));
    const l=document.createElement("a");l.href=URL.createObjectURL(new Blob(["date,code,items,amount,payment\n"+rows.join("\n")],{type:"text/csv"}));l.download="statement.csv";l.click()}
   if(a=="stockx"){const extras=v("ext").split(",").map(t=>t.split(":")).filter(t=>t[0].trim()&&Number(t[1])>=0).map(t=>({n:t[0].trim(),p:Number(t[1])}));const row={portions:v("por")===""?null:parseInt(v("por"))};if(v("ext"))row.extras=extras;check(await db.from("menu_items").update(row).eq("id",v("ed")));await load();say("Saved.")}
+  if(a=="geo"){const p=await new Promise((ok,no)=>navigator.geolocation.getCurrentPosition(ok,()=>no(new Error("Allow location and try again.")),{enableHighAccuracy:true,timeout:15000}));check(await db.from("shops").update({lat:p.coords.latitude,lng:p.coords.longitude}).eq("id",shop.id));await load();say("Location saved.")}
   if(a=="stock"){check(await db.from("menu_items").update({sold_out:!d.sold_out}).eq("id",d.id));await load()}
   if(a=="del"){check(await db.from("menu_items").delete().eq("id",d.id));await load()}
  }catch(err){say(err.message)}
