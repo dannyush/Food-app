@@ -16,7 +16,7 @@ small{display:block;color:var(--mut)}label{display:block}input[type=checkbox]{wi
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 const db=supabase.createClient("https://pkxtgfbvxjodpvgafram.supabase.co","sb_publishable_eqboYQtooylhbIanjLR8Bw_5dsgMAc7");
-let user=null,shops=[],reviews=[],shop=null,menu=[],mine=[],chat=[],asks=[],cart={},here=null,term="",linked=new URLSearchParams(location.search).get("shop");
+let user=null,shops=[],reviews=[],shop=null,menu=[],mine=[],chat=[],asks=[],cart={},tab="Shops",vouchers=[],here=null,term="",linked=new URLSearchParams(location.search).get("shop");
 const $=i=>document.getElementById(i),v=i=>$(i).value.trim();
 const esc=t=>String(t??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const say=t=>$("msg").textContent=t,check=r=>{if(r.error)throw r.error;return r.data};
@@ -31,10 +31,16 @@ function shopList(){
  if(here)l.sort((a,b)=>(km(a)??1e9)-(km(b)??1e9));
  return l.map(s=>`<div class="box">${s.photo_url?`<img class="cover" src="${esc(s.photo_url)}" alt="">`:""}<b>${esc(s.name)}${s.verified?" ✔":""}</b><small>${esc(s.food_type)} · ${stars(s.id)}${km(s)!=null?" · "+km(s).toFixed(1)+" km":""}${s.is_open?"":" · Closed"}</small><button class="go" data-a="open" data-id="${s.id}">View menu</button></div>`).join("")||"<p>No shops found.</p>";
 }
-const orders=()=>mine.map(o=>`<div class="box"><b>Code ${esc(o.code)}</b><small>${esc(o.items)} ${naira(o.amount)} · ${o.status}${o.status=="accepted"?", about "+o.prep_min+" min":""}</small>${o.status=="sent"?`<button class="go" data-a="got" data-id="${o.id}">I received it</button>`:""}${o.status=="done"&&!reviews.some(r=>r.order_id==o.id)?["Taste","Neatness","Service"].map((k,i)=>`<select id="r${i}${o.id}" aria-label="${k}"><option value="">Rate ${k.toLowerCase()}</option><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select>`).join("")+inp("rt"+o.id,"Your review")+`<button data-a="review" data-id="${o.id}">Post review</button>`:""}</div>`).join("");
+const nav=()=>`<div style="display:flex;gap:8px">${["Shops","Orders","Vouchers"].map(t=>`<button data-a="tab" data-id="${t}" class="${t==tab?"go":""}">${t}</button>`).join("")}</div>`;
+const orders=()=>mine.map(o=>`<div class="box"><b>Code ${esc(o.code)}</b><small>${esc(o.items)} ${naira(o.amount)}${o.voucher>0?`, voucher ${naira(o.voucher)}, pay ${naira(o.amount-o.voucher)}`:""} · ${o.status}${o.status=="accepted"?", about "+o.prep_min+" min":""}</small>${o.status=="new"&&!(o.voucher>0)&&vouchers.some(x=>x.status=="active")?`<select id="v${o.id}" aria-label="Voucher">${vouchers.filter(x=>x.status=="active").map(x=>`<option value="${x.id}">Voucher with ${naira(x.balance)}</option>`).join("")}</select><button data-a="use" data-id="${o.id}">Use voucher</button>`:""}${o.status=="sent"?`<button class="go" data-a="got" data-id="${o.id}">I received it</button>`:""}${o.status=="done"&&!reviews.some(r=>r.order_id==o.id)?["Taste","Neatness","Service"].map((k,i)=>`<select id="r${i}${o.id}" aria-label="${k}"><option value="">Rate ${k.toLowerCase()}</option><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select>`).join("")+inp("rt"+o.id,"Your review")+`<button data-a="review" data-id="${o.id}">Post review</button>`:""}</div>`).join("");
+const vouch=()=>`<h2>Buy a voucher</h2>${[2000,5000,10000,20000].map(n=>`<button data-a="buy" data-id="${n}">${naira(n)} voucher</button>`).join("")}<small>A voucher stays pending until payment is confirmed.</small><h2>My vouchers</h2>`+(vouchers.map(x=>`<div class="box"><b>${naira(x.value)} voucher</b><small>${x.status} · balance ${naira(x.balance)}</small>${x.gift_code?`<small>Gift code: ${x.gift_code}</small>`:x.status=="active"?`<button data-a="gift" data-id="${x.id}">Gift to a friend</button>`:""}</div>`).join("")||"<small>You have no vouchers yet.</small>")+`<h2>Received a gift?</h2>${inp("gc","Gift code")}<button data-a="claim">Add to my vouchers</button>`;
 function render(){
+ if(!shop&&user&&tab!="Shops"){
+  $("view").innerHTML=nav()+(tab=="Orders"?`<h1>My orders</h1>${orders()||"<p>No orders yet.</p>"}<button data-a="refresh">Refresh</button>`:`<h1>Vouchers</h1>${vouch()}<button data-a="refresh">Refresh</button>`);
+  return;
+ }
  if(!shop){
-  $("view").innerHTML=`<h1>Order food</h1>`+(user?"":inp("email","Email",'type="email"')+inp("pass","Password",'type="password"')+`<button class="go" data-a="login">Log in</button><button data-a="signup">Create account</button>`)+inp("q","Search food or shop",`value="${esc(term)}"`)+`<button data-a="near">${here?"Sorted by distance":"Show shops near me"}</button><div id="list">${shopList()}</div>`+(mine.length?`<h2>My orders</h2><div id="orders">${orders()}</div>`:"")+(user?`<button data-a="out">Log out</button>`:"");
+  $("view").innerHTML=(user?nav():"")+`<h1>Order food</h1>`+(user?"":inp("email","Email",'type="email"')+inp("pass","Password",'type="password"')+`<button class="go" data-a="login">Log in</button><button data-a="signup">Create account</button>`)+inp("q","Search food or shop",`value="${esc(term)}"`)+`<button data-a="near">${here?"Sorted by distance":"Show shops near me"}</button><div id="list">${shopList()}</div>`+(user?`<button data-a="out">Log out</button>`:"");
   return;
  }
  const s=shop;
@@ -51,6 +57,7 @@ async function extra(){
 async function load(){
  shops=check(await db.from("shops").select("*").order("name"));reviews=check(await db.from("reviews").select("*"));
  mine=user?check(await db.from("orders").select("*").eq("customer_id",user.id).order("created_at",{ascending:false})):[];
+ vouchers=user?check(await db.from("vouchers").select("*").order("created_at",{ascending:false})):[];
  if(linked){shop=shops.find(s=>s.id==linked)||null;linked=null}
  if(shop)await extra();render();
 }
@@ -60,15 +67,21 @@ document.body.onclick=async e=>{
  const b=e.target.closest("button");if(!b)return;const a=b.dataset.a,id=b.dataset.id;say("");
  if(a=="add"||a=="less"){const c=cart[id]=cart[id]||{qty:0,ex:new Set()},max=Math.min(menu.find(d=>d.id==id).portions??20,20);c.qty=Math.max(0,Math.min(max,c.qty+(a=="add"?1:-1)));$("n"+id).textContent=c.qty;$("total").textContent=naira(total());return}
  if(a=="back"){shop=null;cart={};render();return}
+ if(a=="tab"){tab=id;render();return}
  b.disabled=true;
  try{
+  if(a=="refresh")await load();
+  if(a=="buy"){check(await db.rpc("request_voucher",{v:+id}));await load();say("Voucher requested. It is pending until paid.")}
+  if(a=="gift"){check(await db.rpc("gift_voucher",{vid:id}));await load();say("Send the gift code to your friend.")}
+  if(a=="claim"){check(await db.rpc("claim_voucher",{c:v("gc")}));await load();say("Voucher added.")}
+  if(a=="use"){check(await db.rpc("use_voucher",{o:id,vid:v("v"+id)}));await load();say("Voucher applied.")}
   if(a=="signup"){const r=check(await db.auth.signUp({email:v("email"),password:$("pass").value,options:{emailRedirectTo:location.href.split(/[?#]/)[0]}}));if(!r.session)say("Check your email to confirm.")}
   if(a=="login")check(await db.auth.signInWithPassword({email:v("email"),password:$("pass").value}));
   if(a=="out")check(await db.auth.signOut());
   if(a=="near"){const p=await new Promise((ok,no)=>navigator.geolocation.getCurrentPosition(ok,()=>no(new Error("Allow location and try again."))));here=p.coords;render()}
   if(a=="open"){shop=shops.find(s=>s.id==id);cart={};await extra();render();scrollTo(0,0)}
   if(a=="order"){const items=Object.entries(cart).filter(([,c])=>c.qty).map(([id,c])=>({id,qty:c.qty,extras:[...c.ex]}));if(!items.length)throw new Error("Add an item first.");
-   const code=check(await db.rpc("place_order",{shop:shop.id,cart:items,cname:v("cn"),contact:v("cp"),want:v("when")?new Date(v("when")).toISOString():null}));shop=null;cart={};await load();say("Order sent. Your code is "+code);$("msg").scrollIntoView()}
+   const code=check(await db.rpc("place_order",{shop:shop.id,cart:items,cname:v("cn"),contact:v("cp"),want:v("when")?new Date(v("when")).toISOString():null}));shop=null;cart={};tab="Orders";await load();say("Order sent. Your code is "+code);$("msg").scrollIntoView()}
   if(a=="chat"&&v("cm")){check(await db.from("messages").insert({shop_id:shop.id,customer_id:user.id,body:v("cm")}));await extra();render()}
   if(a=="book"){if(!v("bw")||!(+v("bg")>0))throw new Error("Choose a date and number of guests.");check(await db.from("inquiries").insert({shop_id:shop.id,body:`Booking: ${new Date(v("bw")).toLocaleString()}, ${v("bg")} guests. ${v("bn")}`}));await extra();render();say("Booking request sent.")}
   if(a=="got"){check(await db.rpc("confirm_received",{o:id}));await load()}
@@ -76,7 +89,7 @@ document.body.onclick=async e=>{
  }catch(err){say(err.message)}
  b.disabled=false;
 };
-setInterval(async()=>{if(!user||shop)return;const r=await db.from("orders").select("*").eq("customer_id",user.id).order("created_at",{ascending:false});
+setInterval(async()=>{if(!user||shop||tab!="Orders")return;const r=await db.from("orders").select("*").eq("customer_id",user.id).order("created_at",{ascending:false});
  if(r.data&&JSON.stringify(r.data.map(o=>o.status))!=JSON.stringify(mine.map(o=>o.status))){mine=r.data;render()}},20000);
 db.auth.onAuthStateChange((event,session)=>{const next=session?.user??null;if(event!="INITIAL_SESSION"&&next?.id===user?.id)return;user=next;setTimeout(()=>load().catch(err=>say(err.message)))});
 </script></body></html>
