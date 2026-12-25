@@ -31,10 +31,10 @@ const card=t=>`<div class="card col">${t}</div>`;
 const list=(a,f,none)=>a.length?a.map(f).join(""):`<small>${none}</small><br>`;
 const nav=()=>`<nav>${TABS.map(t=>`<button data-t="${t}" class="${t==tab?"on":""}">${t}</button>`).join("")}</nav>`;
 function page(){
- const sum=st=>x.orders.filter(o=>st.includes(o.status)).reduce((a,o)=>a+Number(o.amount),0);
- const orders=list(x.orders,o=>card(`<b>${esc(o.customer_name)} · ${esc(o.code)}</b><small>${esc(o.customer_contact)} · ${naira(o.amount)} · ${o.status}</small>${o.status=="held"?`<button data-a="deliver" data-id="${o.id}">Delivered</button>`:""}`),"No orders yet. They appear once customers can order and pay.");
+ const sum=st=>x.orders.filter(o=>o.pay!="cash"&&st.includes(o.status)).reduce((a,o)=>a+Number(o.amount),0);
+ const orders=list(x.orders,o=>card(`<b>${esc(o.customer_name)} · ${esc(o.code)}</b><small>${esc(o.items)}</small><small>${esc(o.customer_contact)} · ${naira(o.amount)} · ${o.pay=="cash"?"pay on delivery":"online"} · ${o.status}</small>`+(o.status=="new"?field("p"+o.id,"Ready in how many minutes?","30",'type="number" min="1"')+`<button class="go" data-a="accept" data-id="${o.id}">Accept</button><button data-a="reject" data-id="${o.id}">Reject</button>`:["accepted","held"].includes(o.status)?`<button data-a="deliver" data-id="${o.id}">Delivered</button>`:"")),"No orders yet.");
  let h=`<h2>${tab}</h2>`;
- if(tab=="Orders")h+=orders;
+ if(tab=="Orders")h+=`<button data-a="busy">${shop.is_open?"Taking orders. Tap if busy":"Paused. Tap to take orders"}</button>`+orders;
  if(tab=="Wallet")h+=card(`<small>Released, after 2% shop fee</small><b>${naira(sum(["done"])*.98)}</b><small>Held in escrow: ${naira(sum(["held","sent","dispute"]))}</small>`)+`<small>Payments are not connected yet. These are all-time totals.</small><h3>Purchases</h3>`+orders;
  if(tab=="Ads")h+=`<h3>Price slash deal</h3>`+(menu.length?`<select id="dd" aria-label="Dish">${menu.map(d=>`<option value="${d.id}">${esc(d.name)}</option>`).join("")}</select>${field("pct","Percent off, 1 to 90 (0 ends the deal)","",'type="number"')}<select id="when" aria-label="When"><option value="weekdays">Weekdays</option><option value="weekends">Weekends</option><option value="daily">Every day</option></select><button data-a="deal">Save deal</button>`+menu.filter(d=>d.deal_pct).map(d=>card(`${esc(d.name)}: ${d.deal_pct}% off, ${esc(d.deal_when)}`)).join(""):"<small>Add a dish first.</small>")+`<h3>New ad</h3>${field("head","Headline, e.g. Friday special dinner")}${field("offer","Offer details")}<button class="go" data-a="ad">Save ad draft</button>`+list(x.ads,a=>card(`<b>${esc(a.headline)}</b><small>${esc(a.offer)}</small><button data-a="unad" data-id="${a.id}">Delete</button>`),"No ads yet.");
  if(tab=="Messages"){const ids=[...new Set(x.messages.map(m=>m.customer_id))];h+=list(ids,(c,i)=>card(x.messages.filter(m=>m.customer_id==c).map(m=>`<small>${m.sender==user.id?"You":"Customer"}: ${esc(m.body)}</small>`).join("")+field("m"+i,"Reply")+`<button data-a="say" data-id="${c}" data-i="${i}">Send</button>`),"No customer messages yet.")}
@@ -114,11 +114,19 @@ document.body.onclick=async e=>{
   if(a=="say"){const t=v("m"+b.dataset.i);if(t){check(await db.from("messages").insert({shop_id:shop.id,customer_id:id,body:t}));await load()}}
   if(a=="reply"){const t=v("q"+id);if(t){check(await db.from("inquiries").update({reply:t}).eq("id",id));await load()}}
   if(a=="help"){const t=v("sup");if(t){check(await db.from("support").insert({shop_id:shop.id,body:t}));await load()}}
+  if(a=="accept"||a=="reject"){check(await db.rpc("answer_order",{o:id,ok:a=="accept",mins:parseInt(v("p"+id))||30}));await load()}
+  if(a=="busy"){check(await db.from("shops").update({is_open:!shop.is_open}).eq("id",shop.id));await load()}
   if(a=="stock"){check(await db.from("menu_items").update({sold_out:!d.sold_out}).eq("id",d.id));await load()}
   if(a=="del"){check(await db.from("menu_items").delete().eq("id",d.id));await load()}
  }catch(err){say(err.message)}
  b.disabled=false;
 };
+let audio;
+document.addEventListener("click",()=>{audio=audio||new AudioContext();audio.resume()});
+function beep(){if(!audio)return;const o=audio.createOscillator();o.connect(audio.destination);o.frequency.value=880;o.start();o.stop(audio.currentTime+1)}
+setInterval(async()=>{if(!shop)return;const r=await db.from("orders").select("*").eq("shop_id",shop.id).order("created_at",{ascending:false});
+ if(!r.data)return;const fresh=r.data.some(o=>o.status=="new"&&!x.orders.some(p=>p.id==o.id));x.orders=r.data;
+ if(fresh){beep();say("New order! Open Orders.");if(tab=="Orders")render()}},20000);
 db.auth.onAuthStateChange((event,session)=>{
  const next=session?.user??null;
  if(event!="INITIAL_SESSION"&&next?.id===user?.id)return;
