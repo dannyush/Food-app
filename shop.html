@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Order food</title>
+<style>
+:root{--bg:#f6f8fa;--card:#fff;--ink:#1f2328;--mut:#59636e;--line:#d1d9e0;--pri:#1f883d;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1117;--card:#151b23;--ink:#f0f6fc;--mut:#9198a1;--line:#3d444d;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:16px}
+input,select,button{font:inherit;color:inherit;width:100%;padding:11px;margin-bottom:10px;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+button{font-weight:600;cursor:pointer}.go{background:var(--pri);color:#fff}
+.card{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:10px}
+.card div{flex:1}.card button{width:auto;margin:0;padding:6px 10px}
+img{width:64px;height:64px;border-radius:8px;object-fit:cover}small{display:block;color:var(--mut)}
+nav{display:flex;flex-wrap:wrap;gap:6px}nav button{width:auto;padding:7px 11px}nav .on{background:var(--pri);color:#fff}
+.card.col{display:block}
+</style>
+</head>
+<body>
+<main><div id="view">Loading…</div><p id="msg" role="status"></p></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const db=supabase.createClient("https://pkxtgfbvxjodpvgafram.supabase.co","sb_publishable_eqboYQtooylhbIanjLR8Bw_5dsgMAc7");
+let user=null,shops=[],shop=null,menu=[],mine=[],cart={};
+const $=i=>document.getElementById(i),v=i=>$(i).value.trim();
+const esc=t=>String(t??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const say=t=>$("msg").textContent=t,check=r=>{if(r.error)throw r.error;return r.data};
+const inp=(id,l,x="")=>`<input id="${id}" placeholder="${l}" aria-label="${l}" ${x}>`;
+const img=u=>u?`<img src="${esc(u)}" alt="">`:"";
+const day=new Date().getDay();
+const price=d=>{const on=d.deal_pct&&(d.deal_when=="daily"||(d.deal_when=="weekends")==(day==0||day==6));return Math.round(d.price*(100-(on?d.deal_pct:0)))/100};
+async function load(){
+ shops=check(await db.from("shops").select("*").order("name"));
+ mine=user?check(await db.from("orders").select("*").eq("customer_id",user.id).order("created_at",{ascending:false})):[];
+ render();
+}
+function render(){
+ let h="";
+ if(shop){h=`<button data-a="back">Back</button><h1>${esc(shop.name)}</h1><small>${esc(shop.address)} ${esc(shop.hours)}</small>`+(shop.phone?`<p><a href="tel:${esc(shop.phone)}">Call ${esc(shop.phone)}</a></p>`:"")+menu.map(d=>`<div class="card">${img(d.photo_url)}<div><b>${esc(d.name)}</b><small>₦${price(d).toLocaleString()}</small></div>${d.sold_out?"Sold out":`<button data-a="add" data-id="${d.id}">Add (${cart[d.id]||0})</button>`}</div>`).join("")+
+  (!shop.is_open?"<p>Not taking orders right now.</p>":user?inp("cn","Your name")+inp("cp","Phone number",'type="tel"')+`<button class="go" data-a="order">Order, pay on delivery</button>`:"<p>Go back and log in to order.</p>");
+ }else{
+  h=`<h1>Order food</h1>`+(user?`<button data-a="out">Log out</button>`:inp("email","Email",'type="email"')+inp("pass","Password",'type="password"')+`<button class="go" data-a="login">Log in</button><button data-a="signup">Create account</button>`)+shops.map(s=>`<div class="card">${img(s.photo_url)}<div><b>${esc(s.name)}</b><small>${esc(s.food_type)}</small></div><button data-a="open" data-id="${s.id}">View</button></div>`).join("")+
+  (mine.length?`<h2>My orders</h2><button data-a="refresh">Refresh</button>`+mine.map(o=>`<div class="card"><div><b>Code ${esc(o.code)}</b><small>${esc(o.items)} ₦${Number(o.amount).toLocaleString()} · ${o.status}${o.status=="accepted"?", about "+o.prep_min+" min":""}</small></div>${o.status=="sent"?`<button data-a="got" data-id="${o.id}">Received</button>`:""}</div>`).join(""):"");
+ }
+ $("view").innerHTML=h;
+}
+document.body.onclick=async e=>{
+ const b=e.target.closest("button");if(!b)return;const a=b.dataset.a,id=b.dataset.id;say("");
+ if(a=="add"){cart[id]=Math.min((cart[id]||0)+1,20);b.textContent=`Add (${cart[id]})`;return}
+ if(a=="back"){shop=null;render();return}
+ b.disabled=true;
+ try{
+  if(a=="signup"){const r=check(await db.auth.signUp({email:v("email"),password:$("pass").value,options:{emailRedirectTo:location.href.split(/[?#]/)[0]}}));if(!r.session)say("Check your email to confirm.")}
+  if(a=="login")check(await db.auth.signInWithPassword({email:v("email"),password:$("pass").value}));
+  if(a=="out")check(await db.auth.signOut());
+  if(a=="open"){shop=shops.find(s=>s.id==id);cart={};menu=check(await db.from("menu_items").select("*").eq("shop_id",id));render()}
+  if(a=="order"){const items=Object.entries(cart).map(([id,qty])=>({id,qty}));if(!items.length)throw new Error("Add an item first.");
+   const code=check(await db.rpc("place_order",{shop:shop.id,cart:items,cname:v("cn"),contact:v("cp")}));shop=null;cart={};await load();say("Order sent. Your code is "+code)}
+  if(a=="got"){check(await db.rpc("confirm_received",{o:id}));await load()}
+  if(a=="refresh")await load();
+ }catch(err){say(err.message)}
+ b.disabled=false;
+};
+db.auth.onAuthStateChange((event,session)=>{const next=session?.user??null;if(event!="INITIAL_SESSION"&&next?.id===user?.id)return;user=next;setTimeout(()=>load().catch(err=>say(err.message)))});
+</script>
+</body>
+</html>
