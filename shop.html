@@ -31,12 +31,33 @@ function shopList(){
  if(here)l.sort((a,b)=>(km(a)??1e9)-(km(b)??1e9));
  return l.map(s=>`<div class="box">${s.photo_url?`<img class="cover" src="${esc(s.photo_url)}" alt="">`:""}<b>${esc(s.name)}${s.verified?" ✔":""}</b><small>${esc(s.food_type)} · ${stars(s.id)}${km(s)!=null?" · "+km(s).toFixed(1)+" km":""}${s.is_open?"":" · Closed"}</small><button class="go" data-a="open" data-id="${s.id}">View menu</button></div>`).join("")||"<p>No shops found.</p>";
 }
-const nav=()=>`<div style="display:flex;gap:8px">${["Shops","Orders","Vouchers"].map(t=>`<button data-a="tab" data-id="${t}" class="${t==tab?"go":""}">${t}</button>`).join("")}</div>`;
+const HOME=["Akara and pap","Yam and egg sauce","Beans and plantain","Jollof rice and chicken","Egusi soup and pounded yam","Fried rice and fish","Okra soup and eba","Moi moi and custard","Vegetable soup and amala","Spaghetti and fish","Ofada rice and stew","Pepper soup","Bread and tea","Porridge yam"];
+let dishes=[],plan=[];try{plan=JSON.parse(localStorage.getItem("plan"))||[]}catch(e){}
+const keep=()=>{try{localStorage.setItem("plan",JSON.stringify(plan))}catch(e){}};
+function pool(){
+ const max=+v("pb")||Infinity,no=v("px").toLowerCase().split(",").map(t=>t.trim()).filter(Boolean);
+ const list=dishes.filter(d=>!d.sold_out&&price(d)<=max).map(d=>({n:d.name,p:price(d),shop:d.shop_id}));
+ if($("ph").checked)list.push(...HOME.map(n=>({n})));
+ return list.filter(d=>!no.some(w=>d.n.toLowerCase().includes(w)));
+}
+// Picks randomly among the dishes eaten longest ago, so meals rotate.
+function makePlan(days,meals){
+ const l=pool();if(!l.length)throw new Error("No dishes match. Raise the budget or include home meals.");
+ const last=new Map();let t=0;
+ const pick=()=>{const c=[...l].sort((a,b)=>(last.get(a.n)??-1)-(last.get(b.n)??-1)||Math.random()-.5).slice(0,Math.max(1,Math.ceil(l.length/3)));const d=c[Math.random()*c.length|0];last.set(d.n,t++);return d};
+ const start=Date.now();
+ plan=Array.from({length:days},(_,i)=>({date:new Date(start+i*864e5).toDateString(),meals:Array.from({length:meals},pick)}));keep();
+}
+function planView(){
+ const months={};plan.forEach((d,i)=>{const m=d.date.slice(4,7)+" "+d.date.slice(-4);(months[m]=months[m]||[]).push([d,i])});
+ return `<h1>Meal plan</h1><select id="pd" aria-label="Length"><option value="7">One week</option><option value="30">One month</option><option value="365">One year</option></select><select id="pm" aria-label="Meals per day"><option value="3">3 meals a day</option><option value="2">2 meals a day</option><option value="1">1 meal a day</option></select>${inp("pb","Most to pay per shop meal (₦, optional)",'type="number"')}${inp("px","Foods to avoid, e.g. beans, fish")}<label><input type="checkbox" id="ph" checked> Include home-cooked ideas</label><button class="go" data-a="plan">Make my plan</button><small>Check allergies with whoever cooks your food.</small>`+Object.entries(months).map(([m,l],k)=>`<details ${k?"":"open"}><summary><b>${m}</b></summary>${l.map(([d,i])=>`<div class="box"><b>${d.date.slice(0,10)}</b>${d.meals.map((x,j)=>`<small>${esc(x.n)}${x.p?" · "+naira(x.p):" · home"}</small>${x.shop?`<button data-a="open" data-id="${esc(x.shop)}">Order this</button>`:""}`).join("")}</div>`).join("")}</details>`).join("");
+}
+const nav=()=>`<div style="display:flex;gap:8px">${["Shops","Orders","Vouchers","Plan"].map(t=>`<button data-a="tab" data-id="${t}" class="${t==tab?"go":""}">${t}</button>`).join("")}</div>`;
 const orders=()=>mine.map(o=>`<div class="box"><b>Code ${esc(o.code)}</b><small>${esc(o.items)} ${naira(o.amount)}${o.voucher>0?`, voucher ${naira(o.voucher)}, pay ${naira(o.amount-o.voucher)}`:""} · ${o.status}${o.status=="accepted"?", about "+o.prep_min+" min":""}</small>${o.status=="new"&&!(o.voucher>0)&&vouchers.some(x=>x.status=="active")?`<select id="v${o.id}" aria-label="Voucher">${vouchers.filter(x=>x.status=="active").map(x=>`<option value="${x.id}">Voucher with ${naira(x.balance)}</option>`).join("")}</select><button data-a="use" data-id="${o.id}">Use voucher</button>`:""}${o.status=="sent"?`<button class="go" data-a="got" data-id="${o.id}">I received it</button>`:""}${o.status=="done"&&!reviews.some(r=>r.order_id==o.id)?["Taste","Neatness","Service"].map((k,i)=>`<select id="r${i}${o.id}" aria-label="${k}"><option value="">Rate ${k.toLowerCase()}</option><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select>`).join("")+inp("rt"+o.id,"Your review")+`<button data-a="review" data-id="${o.id}">Post review</button>`:""}</div>`).join("");
-const vouch=()=>`<h2>Buy a voucher</h2>${[2000,5000,10000,20000].map(n=>`<button data-a="buy" data-id="${n}">${naira(n)} voucher</button>`).join("")}<small>A voucher stays pending until payment is confirmed.</small><h2>My vouchers</h2>`+(vouchers.map(x=>`<div class="box"><b>${naira(x.value)} voucher</b><small>${x.status} · balance ${naira(x.balance)}</small>${x.gift_code?`<small>Gift code: ${x.gift_code}</small>`:x.status=="active"?`<button data-a="gift" data-id="${x.id}">Gift to a friend</button>`:""}</div>`).join("")||"<small>You have no vouchers yet.</small>")+`<h2>Received a gift?</h2>${inp("gc","Gift code")}<button data-a="claim">Add to my vouchers</button>`;
+const vouch=()=>`<h2>Fund your account</h2>${[[5000,0],[10000,200],[20000,500],[50000,1500]].map(([n,r])=>`<button data-a="buy" data-id="${n}">Fund ${naira(n)}${r?", get "+naira(r)+" reward":""}</button>`).join("")}<small>Funds stay pending until payment is confirmed.</small><h2>My vouchers</h2>`+(vouchers.map(x=>`<div class="box"><b>${naira(x.value)} ${x.kind=="reward"?"reward voucher":"account funds"}</b><small>${x.status} · balance ${naira(x.balance)}</small>${x.gift_code?`<small>Gift code: ${x.gift_code}</small>`:x.status=="active"?`<button data-a="gift" data-id="${x.id}">Gift to a friend</button>`:""}</div>`).join("")||"<small>You have no vouchers yet.</small>")+`<h2>Received a gift?</h2>${inp("gc","Gift code")}<button data-a="claim">Add to my vouchers</button>`;
 function render(){
  if(!shop&&user&&tab!="Shops"){
-  $("view").innerHTML=nav()+(tab=="Orders"?`<h1>My orders</h1>${orders()||"<p>No orders yet.</p>"}<button data-a="refresh">Refresh</button>`:`<h1>Vouchers</h1>${vouch()}<button data-a="refresh">Refresh</button>`);
+  $("view").innerHTML=nav()+(tab=="Plan"?planView():tab=="Orders"?`<h1>My orders</h1>${orders()||"<p>No orders yet.</p>"}<button data-a="refresh">Refresh</button>`:`<h1>Vouchers</h1>${vouch()}<button data-a="refresh">Refresh</button>`);
   return;
  }
  if(!shop){
@@ -58,6 +79,7 @@ async function load(){
  shops=check(await db.from("shops").select("*").order("name"));reviews=check(await db.from("reviews").select("*"));
  mine=user?check(await db.from("orders").select("*").eq("customer_id",user.id).order("created_at",{ascending:false})):[];
  vouchers=user?check(await db.from("vouchers").select("*").order("created_at",{ascending:false})):[];
+ dishes=check(await db.from("menu_items").select("*"));
  if(linked){shop=shops.find(s=>s.id==linked)||null;linked=null}
  if(shop)await extra();render();
 }
@@ -67,11 +89,12 @@ document.body.onclick=async e=>{
  const b=e.target.closest("button");if(!b)return;const a=b.dataset.a,id=b.dataset.id;say("");
  if(a=="add"||a=="less"){const c=cart[id]=cart[id]||{qty:0,ex:new Set()},max=Math.min(menu.find(d=>d.id==id).portions??20,20);c.qty=Math.max(0,Math.min(max,c.qty+(a=="add"?1:-1)));$("n"+id).textContent=c.qty;$("total").textContent=naira(total());return}
  if(a=="back"){shop=null;cart={};render();return}
+ if(a=="plan"){try{makePlan(+v("pd"),+v("pm"));render()}catch(err){say(err.message)}return}
  if(a=="tab"){tab=id;render();return}
  b.disabled=true;
  try{
   if(a=="refresh")await load();
-  if(a=="buy"){check(await db.rpc("request_voucher",{v:+id}));await load();say("Voucher requested. It is pending until paid.")}
+  if(a=="buy"){check(await db.rpc("request_voucher",{v:+id}));await load();say("Funding requested. It is pending until paid.")}
   if(a=="gift"){check(await db.rpc("gift_voucher",{vid:id}));await load();say("Send the gift code to your friend.")}
   if(a=="claim"){check(await db.rpc("claim_voucher",{c:v("gc")}));await load();say("Voucher added.")}
   if(a=="use"){check(await db.rpc("use_voucher",{o:id,vid:v("v"+id)}));await load();say("Voucher applied.")}
