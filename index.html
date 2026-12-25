@@ -22,17 +22,18 @@ nav{display:flex;flex-wrap:wrap;gap:6px}nav button{width:auto;padding:7px 11px}n
 <body>
 <main><div id="view">Loading…</div><p id="msg" role="status"></p></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
 const db=supabase.createClient("https://pkxtgfbvxjodpvgafram.supabase.co","sb_publishable_eqboYQtooylhbIanjLR8Bw_5dsgMAc7");
 let user=null,shop=null,menu=[],tab="Shop",x={};
-const TABS=["Shop","Menu","Orders","Wallet","Ads","Messages","Bookings","Reviews","Support"];
+const TABS=["Shop","Menu","Orders","Wallet","Ads","Messages","Bookings","Reviews","Reports","Share","Support"];
 const naira=n=>"₦"+Number(n).toLocaleString();
 const card=t=>`<div class="card col">${t}</div>`;
 const list=(a,f,none)=>a.length?a.map(f).join(""):`<small>${none}</small><br>`;
 const nav=()=>`<nav>${TABS.map(t=>`<button data-t="${t}" class="${t==tab?"on":""}">${t}</button>`).join("")}</nav>`;
 function page(){
  const sum=st=>x.orders.filter(o=>o.pay!="cash"&&st.includes(o.status)).reduce((a,o)=>a+Number(o.amount),0);
- const orders=list(x.orders,o=>card(`<b>${esc(o.customer_name)} · ${esc(o.code)}</b><small>${esc(o.items)}</small><small>${esc(o.customer_contact)} · ${naira(o.amount)} · ${o.pay=="cash"?"pay on delivery":"online"} · ${o.status}</small>`+(o.status=="new"?field("p"+o.id,"Ready in how many minutes?","30",'type="number" min="1"')+`<button class="go" data-a="accept" data-id="${o.id}">Accept</button><button data-a="reject" data-id="${o.id}">Reject</button>`:["accepted","held"].includes(o.status)?`<button data-a="deliver" data-id="${o.id}">Delivered</button>`:"")),"No orders yet.");
+ const orders=list(x.orders,o=>card(`<b>${esc(o.customer_name)} · ${esc(o.code)}</b><small>${esc(o.items)}</small><small>${esc(o.customer_contact)} · ${naira(o.amount)} · ${o.pay=="cash"?"pay on delivery":"online"} · ${o.status}</small>`+(o.want_at?`<b>Wanted: ${new Date(o.want_at).toLocaleString()}</b>`:"")+(o.status=="new"?field("p"+o.id,"Ready in how many minutes?","30",'type="number" min="1"')+`<button class="go" data-a="accept" data-id="${o.id}">Accept</button><button data-a="reject" data-id="${o.id}">Reject</button>`:["accepted","held"].includes(o.status)?`<button data-a="deliver" data-id="${o.id}">Delivered</button>`:"")),"No orders yet.");
  let h=`<h2>${tab}</h2>`;
  if(tab=="Orders")h+=`<button data-a="busy">${shop.is_open?"Taking orders. Tap if busy":"Paused. Tap to take orders"}</button>`+orders;
  if(tab=="Wallet")h+=card(`<small>Released, after 2% shop fee</small><b>${naira(sum(["done"])*.98)}</b><small>Held in escrow: ${naira(sum(["held","sent","dispute"]))}</small>`)+`<small>Payments are not connected yet. These are all-time totals.</small><h3>Purchases</h3>`+orders;
@@ -41,6 +42,11 @@ function page(){
  if(tab=="Bookings")h+=list(x.inquiries,q=>card(`<p>${esc(q.body)}</p>`+(q.reply?`<small>You: ${esc(q.reply)}</small>`:field("q"+q.id,"Reply")+`<button data-a="reply" data-id="${q.id}">Send</button>`)),"No booking inquiries yet.");
  if(tab=="Reviews")h+=list(x.reviews,r=>card(`<b>Taste ${r.taste} · Neatness ${r.neatness} · Service ${r.service}</b><small>${esc(r.body)}</small>`),"No reviews yet.");
  if(tab=="Support")h+=list(x.support,m=>card(`<small>${m.from_support?"Support":"You"}</small>${esc(m.body)}`),"No messages yet.")+field("sup","Message support")+`<button class="go" data-a="help">Send</button>`;
+ if(tab=="Reports"){const done=x.orders.filter(o=>["done","sent"].includes(o.status)),total=done.reduce((a,o)=>a+Number(o.amount),0),sold={},days={};
+  done.forEach(o=>{(o.items||"").split("; ").forEach(t=>{const m=t.match(/^(\d+) x ([^(]+)/);if(m)sold[m[2].trim()]=(sold[m[2].trim()]||0)+ +m[1]});const d=new Date(o.created_at).toLocaleDateString("en",{weekday:"long"});days[d]=(days[d]||0)+1});
+  const top=o=>Object.entries(o).sort((a,b)=>b[1]-a[1])[0]?.[0];
+  h+=card(`<b>Delivered sales: ${naira(total)}</b><small>${done.length} orders. Best seller: ${esc(top(sold)||"not enough orders")}. Busiest day: ${top(days)||"not enough orders"}.</small>`)+(done.length?"<small>Tip: try a weekday deal on a dish that sells slowly.</small>":"")+`<button data-a="csv">Download statement</button>`+list(done,o=>card(`${new Date(o.created_at).toLocaleDateString()} · ${esc(o.code)} · ${naira(o.amount)} <small>${o.pay=="cash"?"Cash, no fee taken in app":"Online, 2% fee "+naira(o.amount*.02)}</small>`),"No delivered orders yet.")}
+ if(tab=="Share")h+=card(`<b>Your shop link</b><small>${esc(location.origin+location.pathname.replace(/[^/]*$/,"")+"shop.html?shop="+shop.id)}</small><button data-a="copy">Copy link</button>`)+`<div id="qr" style="background:#fff;padding:16px;width:232px"></div><small>Press and hold the code to save it.</small>`;
  return h+`<button data-a="refresh">Refresh</button>`;
 }
 const $=i=>document.getElementById(i),v=i=>$(i).value.trim();
@@ -77,8 +83,12 @@ function render(){
  if(shop&&tab=="Menu")h=`<h2>Menu</h2>`+menu.map((d,i)=>`<div class="card">${d.photo_url?`<img src="${esc(d.photo_url)}" alt="">`:""}<div><b>${esc(d.name)}</b><small>₦${Number(d.price).toLocaleString()} ${d.sold_out?"(sold out)":""}</small></div><button data-a="stock" data-i="${i}">${d.sold_out?"Restock":"Sold out"}</button><button data-a="del" data-i="${i}">Remove</button></div>`).join("")+
  `<h3>Add a dish</h3>`+field("dish","Dish name")+field("price","Price in naira","",'type="number" min="0"')+field("desc","Description")+`<input id="dphoto" type="file" accept="image/*" aria-label="Dish photo"><button class="go" data-a="add">Add to menu</button>`;
  if(shop&&tab!="Shop"&&tab!="Menu")h=page();
+ if(shop&&tab=="Menu"&&menu.length)h+=`<h3>Portions and extras</h3><select id="ed" aria-label="Dish">${menu.map(d=>`<option value="${d.id}">${esc(d.name)} (${d.portions??"no limit"})</option>`).join("")}</select>${field("por","Portions left (empty = no limit)","",'type="number" min="0"')}${field("ext","Extras, e.g. Chicken:500, Plantain:300")}<button data-a="stockx">Save portions and extras</button>`;
+ if(shop?.verified&&tab=="Shop")h="<small>✔ Verified business</small>"+h;
  $("view").innerHTML=(shop?nav():"")+h+`<button data-a="out">Log out</button>`;
 }
+const showQR=()=>{if($("qr")&&!$("qr").firstChild)new QRCode($("qr"),{text:location.origin+location.pathname.replace(/[^/]*$/,"")+"shop.html?shop="+shop.id,width:200,height:200})};
+new MutationObserver(showQR).observe($("view"),{childList:true});
 document.body.onclick=async e=>{
  const b=e.target.closest("button");if(!b)return;
  const a=b.dataset.a,d=menu[b.dataset.i];
@@ -116,6 +126,10 @@ document.body.onclick=async e=>{
   if(a=="help"){const t=v("sup");if(t){check(await db.from("support").insert({shop_id:shop.id,body:t}));await load()}}
   if(a=="accept"||a=="reject"){check(await db.rpc("answer_order",{o:id,ok:a=="accept",mins:parseInt(v("p"+id))||30}));await load()}
   if(a=="busy"){check(await db.from("shops").update({is_open:!shop.is_open}).eq("id",shop.id));await load()}
+  if(a=="copy"){await navigator.clipboard.writeText(location.origin+location.pathname.replace(/[^/]*$/,"")+"shop.html?shop="+shop.id);say("Link copied.")}
+  if(a=="csv"){const q=t=>'"'+String(t??"").replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';const rows=x.orders.filter(o=>["done","sent"].includes(o.status)).map(o=>[o.created_at,o.code,o.items,o.amount,o.pay].map(q).join(","));
+   const l=document.createElement("a");l.href=URL.createObjectURL(new Blob(["date,code,items,amount,payment\n"+rows.join("\n")],{type:"text/csv"}));l.download="statement.csv";l.click()}
+  if(a=="stockx"){const extras=v("ext").split(",").map(t=>t.split(":")).filter(t=>t[0].trim()&&Number(t[1])>=0).map(t=>({n:t[0].trim(),p:Number(t[1])}));const row={portions:v("por")===""?null:parseInt(v("por"))};if(v("ext"))row.extras=extras;check(await db.from("menu_items").update(row).eq("id",v("ed")));await load();say("Saved.")}
   if(a=="stock"){check(await db.from("menu_items").update({sold_out:!d.sold_out}).eq("id",d.id));await load()}
   if(a=="del"){check(await db.from("menu_items").delete().eq("id",d.id));await load()}
  }catch(err){say(err.message)}
