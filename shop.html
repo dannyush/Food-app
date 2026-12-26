@@ -72,9 +72,28 @@ function makePlan(days,meals){
  const start=Date.now();
  plan=Array.from({length:days},(_,i)=>({date:new Date(start+i*864e5).toDateString(),meals:Array.from({length:meals},pick)}));keep();
 }
+let planNote="";
+const balance=()=>vouchers.filter(x=>x.owner==user?.id&&x.kind=="fund"&&x.status=="active").reduce((a,x)=>a+Number(x.balance),0);
+// Same words in any order count as the same food, so sellers' prices can be compared.
+const foodKey=n=>n.toLowerCase().replace(/&|\+|,/g," ").split(/\s+/).filter(w=>w&&w!="and"&&w!="with").sort().join(" ");
+function balancePlan(days,meals){
+ const cash=balance();if(!cash)throw new Error("You have no active funds yet. Fund your account first.");
+ const max=+v("pb")||Infinity,no=v("px").toLowerCase().split(",").map(t=>t.trim()).filter(Boolean),types={};
+ dishes.forEach(d=>{const s=shops.find(s=>s.id==d.shop_id),p=price(d);if(!s||!s.is_open||s.owner==user.id||d.sold_out||d.portions===0||p>max||p<=0||no.some(w=>d.name.toLowerCase().includes(w)))return;(types[foodKey(d.name)]=types[foodKey(d.name)]||[]).push({n:d.name,p,shop:s.id,at:s.name,far:km(s)??1e9})});
+ const best=Object.values(types).map(l=>{l.sort((a,b)=>a.p-b.p||a.far-b.far);return {...l[0],k:new Set(l.map(o=>o.shop)).size}}).sort((a,b)=>a.p-b.p);
+ if(!best.length||best[0].p>cash)throw new Error("No shop meal fits your balance and choices.");
+ const last=new Map(),total=days*meals,out=[];let left=cash,t=0;
+ while(out.length<total&&best[0].p<=left){
+  const allow=left/(total-out.length);let c=best.filter(o=>o.p<=allow);if(!c.length)c=[best[0]];
+  c.sort((a,b)=>(last.get(a.n)??-1)-(last.get(b.n)??-1)||Math.random()-.5);
+  const d=c[0];last.set(d.n,t++);left-=d.p;out.push(d);
+ }
+ const start=Date.now();plan=[];for(let i=0;i*meals<out.length;i++)plan.push({date:new Date(start+i*864e5).toDateString(),meals:out.slice(i*meals,(i+1)*meals)});keep();
+ planNote=`Your ${naira(cash)} covers ${out.length} of ${total} meals, about ${naira(cash-left)}. Prices are today’s and may change.`;
+}
 function planView(){
  const months={};plan.forEach((d,i)=>{const m=d.date.slice(4,7)+" "+d.date.slice(-4);(months[m]=months[m]||[]).push([d,i])});
- return `<h1>Meal plan</h1>${builder()}<select id="pd" aria-label="Length"><option value="7">One week</option><option value="30">One month</option><option value="365">One year</option></select><select id="pm" aria-label="Meals per day"><option value="3">3 meals a day</option><option value="2">2 meals a day</option><option value="1">1 meal a day</option></select>${inp("pb","Most to pay per shop meal (₦, optional)",'type="number"')}${inp("px","Foods to avoid, e.g. beans, fish")}<label><input type="checkbox" id="ph" checked> Include my home meals and mixes</label><button class="go" data-a="plan">Make my plan</button><small>Check allergies with whoever cooks your food.</small>`+Object.entries(months).map(([m,l],k)=>`<details ${k?"":"open"}><summary><b>${m}</b></summary>${l.map(([d,i])=>`<div class="box"><b>${d.date.slice(0,10)}</b>${d.meals.map((x,j)=>`<small>${esc(x.n)}${x.p?" · "+naira(x.p):" · home"}</small><button data-a="swap" data-id="${i}_${j}">Change</button>${x.shop?`<button data-a="open" data-id="${esc(x.shop)}" data-n="${esc(x.n)}">Order this</button>`:""}`).join("")}</div>`).join("")}</details>`).join("");
+ return `<h1>Meal plan</h1>${builder()}<select id="pd" aria-label="Length"><option value="7">One week</option><option value="30">One month</option><option value="365">One year</option></select><select id="pm" aria-label="Meals per day"><option value="3">3 meals a day</option><option value="2">2 meals a day</option><option value="1">1 meal a day</option></select>${inp("pb","Most to pay per shop meal (₦, optional)",'type="number"')}${inp("px","Foods to avoid, e.g. beans, fish")}<label><input type="checkbox" id="ph" checked> Include my home meals and mixes</label><button class="go" data-a="plan">Make my plan</button><button data-a="balplan">Plan from my balance (${naira(balance())})</button>${planNote?`<div class="box">${esc(planNote)}</div>`:""}<small>Check allergies with whoever cooks your food.</small>`+Object.entries(months).map(([m,l],k)=>`<details ${k?"":"open"}><summary><b>${m}</b></summary>${l.map(([d,i])=>`<div class="box"><b>${d.date.slice(0,10)}</b>${d.meals.map((x,j)=>`<small>${esc(x.n)}${x.p?" · "+naira(x.p)+(x.at?" at "+esc(x.at)+(x.k>1?", cheapest of "+x.k+" sellers":""):""):" · home"}</small><button data-a="swap" data-id="${i}_${j}">Change</button>${x.shop?`<button data-a="open" data-id="${esc(x.shop)}" data-n="${esc(x.n)}">Order this</button>`:""}`).join("")}</div>`).join("")}</details>`).join("");
 }
 let family=[],famOrders=[];
 const member=()=>family.find(f=>f.member==user?.id);
@@ -132,7 +151,8 @@ document.body.onclick=async e=>{
  const b=e.target.closest("button");if(!b)return;const a=b.dataset.a,id=b.dataset.id;say("");
  if(a=="add"||a=="less"){const c=cart[id]=cart[id]||{qty:0,ex:new Set()},max=Math.min(menu.find(d=>d.id==id).portions??20,20);c.qty=Math.max(0,Math.min(max,c.qty+(a=="add"?1:-1)));$("n"+id).textContent=c.qty;$("total").textContent=naira(total());return}
  if(a=="back"){shop=null;cart={};render();return}
- if(a=="plan"){try{makePlan(+v("pd"),+v("pm"));render()}catch(err){say(err.message)}return}
+ if(a=="balplan"){try{balancePlan(+v("pd"),+v("pm"));const d=v("pd"),m=v("pm");render();$("pd").value=d;$("pm").value=m}catch(err){say(err.message)}return}
+ if(a=="plan"){planNote="";try{makePlan(+v("pd"),+v("pm"));render()}catch(err){say(err.message)}return}
  if(a=="cat"){term=term==id?"":id;$("q").value=term;$("list").innerHTML=shopList();return}
  if(a=="addfood"){const n=v("nf");if(!n)return say("Type a food name.");prefs.own.push({n,g:v("ng")});prefs.like.push(n);building=true;savePrefs();render();return}
  if(a=="addmix"){const mix=v("mix")||[...document.querySelectorAll("[data-food]:checked")].map(c=>c.dataset.food).join(", ");if(!mix||(!v("mix")&&mix.split(", ").length>4))return say("Type a mix, or tick only 2 to 4 foods.");prefs.combos.push(mix);building=true;savePrefs();render();return}
