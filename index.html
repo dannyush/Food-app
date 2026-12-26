@@ -17,6 +17,15 @@ button{font-weight:600;cursor:pointer}.go{background:var(--pri);color:#fff}
 img{width:64px;height:64px;border-radius:8px;object-fit:cover}small{display:block;color:var(--mut)}
 nav{display:flex;flex-wrap:wrap;gap:6px}nav button{width:auto;padding:7px 11px}nav .on{background:var(--pri);color:#fff}
 .card.col{display:block}
+:root{--pri:#0f766e;--hi:#ffe1d6;--bg:#f7f7f5}
+@media(prefers-color-scheme:dark){:root{--pri:#14877d;--hi:#3b2a26;--bg:#101314}}
+main{padding-bottom:110px}
+.hero{background:var(--pri);color:#fff;margin:-16px -16px 14px;padding:22px 16px 18px;border-radius:0 0 32px 32px}.hero h1{margin:0}
+.card{border:0;border-radius:22px;box-shadow:0 3px 14px #0000001a}button{border-radius:99px}input,select{border-radius:14px}.go{background:var(--pri)}
+.cats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.cats button{background:none;border:0;padding:0;font-size:13px}.cats span{display:grid;place-items:center;width:76px;height:76px;margin:0 auto 4px;border-radius:50%;background:var(--hi);font-size:32px}
+.tabbar{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;background:var(--card);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:5}
+.tabbar button{flex:1;max-width:100px;border:0;margin:0;padding:6px 0;font-size:12px}.tabbar b{display:block;font-size:19px}.tabbar .on{background:var(--hi)}
+#msg:not(:empty){position:fixed;left:12px;right:12px;bottom:80px;background:var(--ink);color:var(--bg);padding:12px;border-radius:14px;z-index:9}
 </style>
 </head>
 <body>
@@ -30,11 +39,14 @@ const TABS=["Shop","Menu","Orders","Wallet","Ads","Messages","Bookings","Reviews
 const naira=n=>"₦"+Number(n).toLocaleString();
 const card=t=>`<div class="card col">${t}</div>`;
 const list=(a,f,none)=>a.length?a.map(f).join(""):`<small>${none}</small><br>`;
-const nav=()=>`<nav>${TABS.map(t=>`<button data-t="${t}" class="${t==tab?"on":""}">${t}</button>`).join("")}</nav>`;
+const ICON={Shop:"🏪",Menu:"🍲",Orders:"🧾",Wallet:"👛",Ads:"📣",Messages:"💬",Bookings:"📅",Reviews:"⭐",Reports:"📊",Share:"🔗",Support:"🛟",More:"☰"};
+const MAIN=["Orders","Menu","Wallet","Shop","More"];
+const nav=()=>`<div class="hero"><h1>${esc(shop.name)}${shop.verified?" ✔":""}</h1><span>${shop.is_open?"● Taking orders":"● Paused"}</span></div><div class="tabbar">${MAIN.map(t=>`<button data-t="${t}" class="${t==tab?"on":""}"><b>${ICON[t]}</b>${t}</button>`).join("")}</div>`;
 function page(){
  const sum=st=>x.orders.filter(o=>o.pay!="cash"&&st.includes(o.status)).reduce((a,o)=>a+Number(o.amount),0);
  const orders=list(x.orders,o=>card(`<b>${esc(o.customer_name)} · ${esc(o.code)}</b><small>${esc(o.items)}</small><small>${esc(o.customer_contact)} · ${naira(o.amount)}${o.voucher>0||o.discount>0||o.helped>0?` (discount ${naira(o.discount||0)}, voucher ${naira(o.voucher||0)}, paid by others ${naira(o.helped||0)}, collect ${naira(o.amount-(o.discount||0)-(o.voucher||0)-(o.helped||0))})`:""} · ${o.pay=="cash"?"pay on delivery":"online"} · ${o.status}</small>`+(o.want_at?`<b>Wanted: ${new Date(o.want_at).toLocaleString()}</b>`:"")+(o.status=="new"?field("p"+o.id,"Ready in how many minutes?","30",'type="number" min="1"')+`<button class="go" data-a="accept" data-id="${o.id}">Accept</button><button data-a="reject" data-id="${o.id}">Reject</button>`:["accepted","held"].includes(o.status)?`<button data-a="deliver" data-id="${o.id}">Delivered</button>`:"")),"No orders yet.");
  let h=`<h2>${tab}</h2>`;
+ if(tab=="More")h+=`<div class="cats">${TABS.filter(t=>!MAIN.includes(t)).map(t=>`<button data-t="${t}"><span>${ICON[t]}</span>${t}</button>`).join("")}</div>`;
  if(tab=="Orders")h+=`<button data-a="busy">${shop.is_open?"Taking orders. Tap if busy":"Paused. Tap to take orders"}</button>`+orders;
  if(tab=="Wallet")h+=card(`<small>Released, after 2% shop fee</small><b>${naira(sum(["done"])*.98)}</b><small>Held in escrow: ${naira(sum(["held","sent","dispute"]))}</small>`)+`<small>Payments are not connected yet. These are all-time totals.</small><h3>Purchases</h3>`+orders;
  if(tab=="Ads")h+=`<h3>Price slash deal</h3>`+(menu.length?`<select id="dd" aria-label="Dish">${menu.map(d=>`<option value="${d.id}">${esc(d.name)}</option>`).join("")}</select>${field("pct","Percent off, 1 to 90 (0 ends the deal)","",'type="number"')}<select id="when" aria-label="When"><option value="weekdays">Weekdays</option><option value="weekends">Weekends</option><option value="daily">Every day</option></select><button data-a="deal">Save deal</button>`+menu.filter(d=>d.deal_pct).map(d=>card(`${esc(d.name)}: ${d.deal_pct}% off, ${esc(d.deal_when)}`)).join(""):"<small>Add a dish first.</small>")+`<h3>New ad</h3>${field("head","Headline, e.g. Friday special dinner")}${field("offer","Offer details")}<button class="go" data-a="ad">Save ad draft</button>`+list(x.ads,a=>card(`<b>${esc(a.headline)}</b><small>${esc(a.offer)}</small><button data-a="unad" data-id="${a.id}">Delete</button>`),"No ads yet.");
