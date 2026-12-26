@@ -44,10 +44,24 @@ function shopList(){
 const HOME=["Akara and pap","Yam and egg sauce","Beans and plantain","Jollof rice and chicken","Egusi soup and pounded yam","Fried rice and fish","Okra soup and eba","Moi moi and custard","Vegetable soup and amala","Spaghetti and fish","Ofada rice and stew","Pepper soup","Bread and tea","Porridge yam"];
 let dishes=[],plan=[];try{plan=JSON.parse(localStorage.getItem("plan"))||[]}catch(e){}
 const keep=()=>{try{localStorage.setItem("plan",JSON.stringify(plan))}catch(e){}};
+const FOODS={Staple:["Rice","Jollof rice","Fried rice","Ofada rice","Beans","Yam","Potatoes","Spaghetti","Noodles"],Swallow:["Eba","Amala","Pounded yam","Fufu","Semo","Tuwo"],"Soup or sauce":["Egusi soup","Okra soup","Ogbono soup","Vegetable soup","Ewedu","Banga soup","Stew","Egg sauce"],Side:["Plantain","Moi moi","Salad","Coleslaw","Avocado"],Protein:["Chicken","Beef","Goat meat","Turkey","Fish","Boiled egg","Fried egg","Ponmo","Snail"],Breakfast:["Pap","Custard","Bread","Oats","Tea","Akara"]};
+let prefs={like:["Rice","Jollof rice","Beans","Yam","Eba","Egusi soup","Okra soup","Plantain","Chicken","Fish","Boiled egg","Pap","Bread","Akara"],own:[],combos:["Rice, plantain, beef","Rice, beans, boiled egg","Rice, beans, fish"]},building=false;
+try{prefs={...prefs,...JSON.parse(localStorage.getItem("prefs"))}}catch(e){}
+const savePrefs=()=>{try{localStorage.setItem("prefs",JSON.stringify(prefs))}catch(e){}};
+const foods=g=>[...FOODS[g],...prefs.own.filter(o=>o.g==g).map(o=>o.n)];
+// Combines ticked foods only in pairings that go together.
+function myMeals(){
+ const L=g=>foods(g).filter(n=>prefs.like.includes(n)),out=[...prefs.combos],any=a=>a[Math.random()*a.length|0],p=L("Protein"),side=L("Side");
+ L("Staple").forEach(a=>p.forEach(b=>{out.push(a+", "+b);if(side.length)out.push(a+", "+any(side)+", "+b)}));
+ L("Swallow").forEach(a=>L("Soup or sauce").forEach(b=>out.push(a+", "+b+(p.length?", "+any(p):""))));
+ L("Breakfast").filter(a=>a!="Akara").forEach(a=>[...L("Breakfast").filter(b=>b=="Akara"),...p.filter(b=>b.includes("egg")),...side.filter(b=>b=="Moi moi")].forEach(b=>out.push(a+", "+b)));
+ return [...new Set(out)];
+}
+const builder=()=>`<details id="builder" ${building?"open":""}><summary><b>My foods and mixes</b></summary>`+Object.keys(FOODS).map(g=>`<div class="box"><b>${g}</b><div style="display:flex;flex-wrap:wrap;gap:6px 14px">${foods(g).map(n=>`<label><input type="checkbox" data-food="${esc(n)}" ${prefs.like.includes(n)?"checked":""}> ${esc(n)}</label>`).join("")}</div></div>`).join("")+`<div class="box"><b>Add a food</b>${inp("nf","Food name")}<select id="ng" aria-label="Food type">${Object.keys(FOODS).map(g=>`<option>${g}</option>`).join("")}</select><button data-a="addfood">Add food</button></div><div class="box"><b>My own mix</b><small>Tick up to 4 foods above, or type a mix.</small>${inp("mix","e.g. Rice, plantain, chicken")}<button data-a="addmix">Save mix</button>${prefs.combos.map((c,i)=>`<small>${esc(c)}</small><button data-a="delmix" data-id="${i}">Remove</button>`).join("")}</div></details>`;
 function pool(){
  const max=+v("pb")||Infinity,no=v("px").toLowerCase().split(",").map(t=>t.trim()).filter(Boolean);
  const list=dishes.filter(d=>!d.sold_out&&price(d)<=max).map(d=>({n:d.name,p:price(d),shop:d.shop_id}));
- if($("ph").checked)list.push(...HOME.map(n=>({n})));
+ if($("ph").checked)list.push(...myMeals().map(n=>({n})));
  return list.filter(d=>!no.some(w=>d.n.toLowerCase().includes(w)));
 }
 // Picks randomly among the dishes eaten longest ago, so meals rotate.
@@ -60,7 +74,7 @@ function makePlan(days,meals){
 }
 function planView(){
  const months={};plan.forEach((d,i)=>{const m=d.date.slice(4,7)+" "+d.date.slice(-4);(months[m]=months[m]||[]).push([d,i])});
- return `<h1>Meal plan</h1><select id="pd" aria-label="Length"><option value="7">One week</option><option value="30">One month</option><option value="365">One year</option></select><select id="pm" aria-label="Meals per day"><option value="3">3 meals a day</option><option value="2">2 meals a day</option><option value="1">1 meal a day</option></select>${inp("pb","Most to pay per shop meal (₦, optional)",'type="number"')}${inp("px","Foods to avoid, e.g. beans, fish")}<label><input type="checkbox" id="ph" checked> Include home-cooked ideas</label><button class="go" data-a="plan">Make my plan</button><small>Check allergies with whoever cooks your food.</small>`+Object.entries(months).map(([m,l],k)=>`<details ${k?"":"open"}><summary><b>${m}</b></summary>${l.map(([d,i])=>`<div class="box"><b>${d.date.slice(0,10)}</b>${d.meals.map((x,j)=>`<small>${esc(x.n)}${x.p?" · "+naira(x.p):" · home"}</small>${x.shop?`<button data-a="open" data-id="${esc(x.shop)}" data-n="${esc(x.n)}">Order this</button>`:""}`).join("")}</div>`).join("")}</details>`).join("");
+ return `<h1>Meal plan</h1>${builder()}<select id="pd" aria-label="Length"><option value="7">One week</option><option value="30">One month</option><option value="365">One year</option></select><select id="pm" aria-label="Meals per day"><option value="3">3 meals a day</option><option value="2">2 meals a day</option><option value="1">1 meal a day</option></select>${inp("pb","Most to pay per shop meal (₦, optional)",'type="number"')}${inp("px","Foods to avoid, e.g. beans, fish")}<label><input type="checkbox" id="ph" checked> Include my home meals and mixes</label><button class="go" data-a="plan">Make my plan</button><small>Check allergies with whoever cooks your food.</small>`+Object.entries(months).map(([m,l],k)=>`<details ${k?"":"open"}><summary><b>${m}</b></summary>${l.map(([d,i])=>`<div class="box"><b>${d.date.slice(0,10)}</b>${d.meals.map((x,j)=>`<small>${esc(x.n)}${x.p?" · "+naira(x.p):" · home"}</small><button data-a="swap" data-id="${i}_${j}">Change</button>${x.shop?`<button data-a="open" data-id="${esc(x.shop)}" data-n="${esc(x.n)}">Order this</button>`:""}`).join("")}</div>`).join("")}</details>`).join("");
 }
 let family=[],famOrders=[];
 const member=()=>family.find(f=>f.member==user?.id);
@@ -105,13 +119,17 @@ async function load(){
  if(shop)await extra();render();
 }
 document.body.oninput=e=>{if(e.target.id=="q"){term=e.target.value;$("list").innerHTML=shopList()}};
-document.body.onchange=e=>{const id=e.target.dataset.dish;if(!id)return;const c=cart[id]=cart[id]||{qty:0,ex:new Set()};e.target.checked?c.ex.add(e.target.value):c.ex.delete(e.target.value);$("total").textContent=naira(total())};
+document.body.onchange=e=>{const food=e.target.dataset.food;if(food){prefs.like=e.target.checked?[...prefs.like,food]:prefs.like.filter(n=>n!=food);savePrefs();return}const id=e.target.dataset.dish;if(!id)return;const c=cart[id]=cart[id]||{qty:0,ex:new Set()};e.target.checked?c.ex.add(e.target.value):c.ex.delete(e.target.value);$("total").textContent=naira(total())};
 document.body.onclick=async e=>{
  const b=e.target.closest("button");if(!b)return;const a=b.dataset.a,id=b.dataset.id;say("");
  if(a=="add"||a=="less"){const c=cart[id]=cart[id]||{qty:0,ex:new Set()},max=Math.min(menu.find(d=>d.id==id).portions??20,20);c.qty=Math.max(0,Math.min(max,c.qty+(a=="add"?1:-1)));$("n"+id).textContent=c.qty;$("total").textContent=naira(total());return}
  if(a=="back"){shop=null;cart={};render();return}
  if(a=="plan"){try{makePlan(+v("pd"),+v("pm"));render()}catch(err){say(err.message)}return}
  if(a=="cat"){term=term==id?"":id;$("q").value=term;$("list").innerHTML=shopList();return}
+ if(a=="addfood"){const n=v("nf");if(!n)return say("Type a food name.");prefs.own.push({n,g:v("ng")});prefs.like.push(n);building=true;savePrefs();render();return}
+ if(a=="addmix"){const mix=v("mix")||[...document.querySelectorAll("[data-food]:checked")].map(c=>c.dataset.food).join(", ");if(!mix||(!v("mix")&&mix.split(", ").length>4))return say("Type a mix, or tick only 2 to 4 foods.");prefs.combos.push(mix);building=true;savePrefs();render();return}
+ if(a=="delmix"){prefs.combos.splice(+id,1);building=true;savePrefs();render();return}
+ if(a=="swap"){const [i,j]=id.split("_").map(Number),l=pool().filter(d=>d.n!=plan[i].meals[j].n);if(!l.length)return say("No other dish to choose.");plan[i].meals[j]=l[Math.random()*l.length|0];keep();const y=scrollY;render();scrollTo(0,y);return}
  if(a=="tab"){tab=id;render();return}
  b.disabled=true;
  try{
