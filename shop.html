@@ -12,6 +12,15 @@ button{font-weight:600}.go{background:var(--pri);border-color:var(--pri);color:#
 .row{display:flex;gap:12px;align-items:center}.row>div{flex:1}.row button{width:44px;margin:0}
 small{display:block;color:var(--mut)}label{display:block}input[type=checkbox]{width:auto}
 #msg{position:fixed;left:12px;right:12px;bottom:12px;background:var(--ink);color:var(--bg);padding:12px;border-radius:12px;margin:0}#msg:empty{display:none}
+:root{--pri:#0f766e;--hi:#ffe1d6;--bg:#f7f7f5}
+@media(prefers-color-scheme:dark){:root{--pri:#14877d;--hi:#3b2a26;--bg:#101314}}
+main{padding-bottom:110px}
+.hero{background:var(--pri);color:#fff;margin:-16px -16px 14px;padding:22px 16px 18px;border-radius:0 0 32px 32px}.hero h1{margin:0 0 10px}.hero input{color:var(--ink);border:0;border-radius:99px;margin:0;padding:14px 18px}
+.cats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}.cats button{background:none;border:0;font-size:13px;margin:0;padding:0}.cats span{display:grid;place-items:center;width:76px;height:76px;margin:0 auto 4px;border-radius:50%;background:var(--hi);font-size:34px}
+.box{border:0;border-radius:22px;box-shadow:0 3px 14px #0000001a}.cover{border-radius:16px}button{border-radius:99px}
+.tabbar{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:2px;background:var(--card);border-top:1px solid var(--line);padding:8px 4px calc(8px + env(safe-area-inset-bottom));z-index:5}
+.tabbar button{flex:1;max-width:100px;border:0;margin:0;padding:8px 0;font-size:12px}
+#msg:not(:empty){bottom:76px}
 </style></head><body>
 <main><div id="view">Loading…</div><p id="msg" role="status"></p></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -60,7 +69,7 @@ function familyView(){
  if(m)return `<h1>Family</h1><div class="box"><b>Bill paid by ${esc(m.owner_email)}</b><small>Weekly limit ${naira(m.weekly_limit)}. They can see orders paid by the family.</small>${m.accepted?"":btn("accept",m.id,"Accept invite")}${btn("leave",m.id,"Leave family")}</div>`+(m.accepted&&m.plan?`<h2>Family meal plan</h2>`+m.plan.filter(d=>new Date(d.date)>=new Date(new Date().toDateString())).slice(0,7).map(d=>`<div class="box"><b>${esc(d.date)}</b><small>${d.meals.map(x=>esc(x.n)).join(", ")}</small></div>`).join(""):"");
  return `<h1>Family</h1>`+family.map(f=>{const o=famOrders.filter(o=>o.family_id==f.id),spent=o.filter(o=>new Date(o.created_at)>Date.now()-6048e5&&!["rejected","refunded"].includes(o.status)).reduce((a,o)=>a+Number(o.voucher),0);return `<div class="box"><b>${esc(f.member_email)}</b><small>${f.accepted?"Spent "+naira(spent)+" of "+naira(f.weekly_limit)+" in 7 days":"Invite not accepted yet"}</small>${o.slice(0,5).map(o=>`<small>${esc(o.items)} ${naira(o.voucher)} · ${o.status}</small>`).join("")}${inp("l"+f.id,"New weekly limit",'type="number"')}${btn("limit",f.id,"Change limit")}${btn("leave",f.id,"Remove")}</div>`}).join("")+`<h2>Add a member</h2>${inp("me","Their account email",'type="email"')}${inp("ml","Weekly limit (₦)",'type="number"')}<button class="go" data-a="invite">Invite</button>`+(family.length?`<button data-a="share">Share my meal plan</button>`:"");
 }
-const nav=()=>`<div style="display:flex;gap:8px">${["Shops","Orders","Vouchers","Plan","Family"].map(t=>`<button data-a="tab" data-id="${t}" class="${t==tab?"go":""}">${t}</button>`).join("")}</div>`;
+const nav=()=>`<div class="tabbar">${["Shops","Orders","Vouchers","Plan","Family"].map(t=>`<button data-a="tab" data-id="${t}" class="${t==tab?"go":""}">${t}</button>`).join("")}</div>`;
 const ready=x=>x.kind=="discount"&&x.status=="active"&&new Date(x.available_from)<=new Date();
 const summary=()=>{const g={};vouchers.filter(ready).forEach(x=>(g[x.pct]=g[x.pct]||[]).push(x));const later=vouchers.filter(x=>x.kind=="discount"&&x.status=="active"&&!ready(x)).map(x=>new Date(x.available_from)).sort((a,b)=>a-b);return Object.entries(g).map(([p,l])=>`<div class="box"><b>${l.length} × ${p}% off one meal</b><button data-a="gift" data-id="${l[0].id}">Gift one to a friend</button></div>`).join("")+(later.length?`<small>${later.length} more unlock later, next on ${later[0].toDateString()}.</small>`:"")};
 const discSelect=id=>{const l=[...new Map(vouchers.filter(ready).map(x=>[x.pct,x])).values()];return l.length?`<select id="${id}" aria-label="Discount"><option value="">No discount (discounts need account funds)</option>${l.map(x=>`<option value="${x.id}">${x.pct}% off one meal</option>`).join("")}</select>`:""};
@@ -72,7 +81,7 @@ function render(){
   return;
  }
  if(!shop){
-  $("view").innerHTML=(user?nav():"")+`<h1>Order food</h1>`+(user?"":inp("email","Email",'type="email"')+inp("pass","Password",'type="password"')+`<button class="go" data-a="login">Log in</button><button data-a="signup">Create account</button>`)+inp("q","Search food or shop",`value="${esc(term)}"`)+`<button data-a="near">${here?"Sorted by distance":"Show shops near me"}</button><div id="list">${shopList()}</div>`+(user?`<button data-a="out">Log out</button>`:"");
+  $("view").innerHTML=(user?nav():"")+`<div class="hero"><h1>What are you eating today?</h1>${inp("q","Search food or shop",`value="${esc(term)}"`)}</div><div class="cats">${[["🍛","Rice"],["🍲","Soup"],["🥟","Snacks"],["🥤","Drinks"],["🍞","Bakery"],["🛒","Grocery"]].map(([i,n])=>`<button data-a="cat" data-id="${n}"><span>${i}</span>${n}</button>`).join("")}</div>`+(user?"":inp("email","Email",'type="email"')+inp("pass","Password",'type="password"')+`<button class="go" data-a="login">Log in</button><button data-a="signup">Create account</button>`)+`<button data-a="near">${here?"Sorted by distance":"Show shops near me"}</button><div id="list">${shopList()}</div>`+(user?`<button data-a="out">Log out</button>`:"");
   return;
  }
  const s=shop;
@@ -102,6 +111,7 @@ document.body.onclick=async e=>{
  if(a=="add"||a=="less"){const c=cart[id]=cart[id]||{qty:0,ex:new Set()},max=Math.min(menu.find(d=>d.id==id).portions??20,20);c.qty=Math.max(0,Math.min(max,c.qty+(a=="add"?1:-1)));$("n"+id).textContent=c.qty;$("total").textContent=naira(total());return}
  if(a=="back"){shop=null;cart={};render();return}
  if(a=="plan"){try{makePlan(+v("pd"),+v("pm"));render()}catch(err){say(err.message)}return}
+ if(a=="cat"){term=term==id?"":id;$("q").value=term;$("list").innerHTML=shopList();return}
  if(a=="tab"){tab=id;render();return}
  b.disabled=true;
  try{
