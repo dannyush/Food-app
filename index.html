@@ -35,11 +35,11 @@ main{padding-bottom:110px}
 <script>
 const db=supabase.createClient("https://pkxtgfbvxjodpvgafram.supabase.co","sb_publishable_eqboYQtooylhbIanjLR8Bw_5dsgMAc7");
 let user=null,shop=null,menu=[],tab="Shop",x={};
-const TABS=["Shop","Menu","Orders","Wallet","Ads","Messages","Bookings","Reviews","Reports","Share","Support"];
+const TABS=["Shop","Menu","Orders","Wallet","Ads","Messages","Bookings","Reviews","Reports","Share","Verify","Support"];
 const naira=n=>"₦"+Number(n).toLocaleString();
 const card=t=>`<div class="card col">${t}</div>`;
 const list=(a,f,none)=>a.length?a.map(f).join(""):`<small>${none}</small><br>`;
-const ICON={Shop:"🏪",Menu:"🍲",Orders:"🧾",Wallet:"👛",Ads:"📣",Messages:"💬",Bookings:"📅",Reviews:"⭐",Reports:"📊",Share:"🔗",Support:"🛟",More:"☰"};
+const ICON={Shop:"🏪",Menu:"🍲",Orders:"🧾",Wallet:"👛",Ads:"📣",Messages:"💬",Bookings:"📅",Reviews:"⭐",Reports:"📊",Share:"🔗",Support:"🛟",Verify:"✅",More:"☰"};
 const MAIN=["Orders","Menu","Wallet","Shop","More"];
 const nav=()=>`<div class="hero"><h1>${esc(shop.name)}${shop.verified?" ✔":""}</h1><span>${shop.is_open?"● Taking orders":"● Paused"}</span></div><div class="tabbar">${MAIN.map(t=>`<button data-t="${t}" class="${t==tab?"on":""}"><b>${ICON[t]}</b>${t}</button>`).join("")}</div>`;
 function page(){
@@ -48,10 +48,12 @@ function page(){
  let h=`<h2>${tab}</h2>`;
  if(tab=="More")h+=`<div class="cats">${TABS.filter(t=>!MAIN.includes(t)).map(t=>`<button data-t="${t}"><span>${ICON[t]}</span>${t}</button>`).join("")}</div>`;
  if(tab=="Orders")h+=`<button data-a="busy">${shop.is_open?"Taking orders. Tap if busy":"Paused. Tap to take orders"}</button>`+orders;
- if(tab=="Wallet")h+=card(`<small>Released, after 2% shop fee</small><b>${naira(sum(["done"])*.98)}</b><small>Held in escrow: ${naira(sum(["held","sent","dispute"]))}</small>`)+`<small>Payments are not connected yet. These are all-time totals.</small><h3>Purchases</h3>`+orders;
+ if(tab=="Wallet"){const done=x.orders.filter(o=>o.status=="done"),app=o=>Number(o.voucher||0)+Number(o.helped||0)+Number(o.discount||0),due=Math.round(done.reduce((t,o)=>t+app(o),0)*98)/100-x.withdrawals.filter(w=>w.status!="cancelled").reduce((t,w)=>t+Number(w.amount),0),p=x.payouts[0]||{};
+  h+=card(`<small>Available to withdraw, after 2% fee</small><b>${naira(due)}</b><small>Cash orders are already in your hand.</small>`)+card(`<b>Bank details</b>${field("bank","Bank name",p.bank_name)}${field("acct","10-digit account number",p.account_number,'inputmode="numeric" maxlength="10"')}${field("holder","Account name",p.account_name)}<button data-a="bank">Save bank details</button><small>Changes wait 24 hours before a withdrawal.</small>`)+card(`${field("amt","Amount to withdraw","",'type="number"')}<button class="go" data-a="withdraw">Request withdrawal</button>`)+list(x.withdrawals,w=>card(`${naira(w.amount)} · ${w.status}<small>${new Date(w.created_at).toLocaleDateString()}</small>`),"No withdrawals yet.")}
+ if(tab=="Verify"){const v0=x.verifications[0];h+=card(`<b>${shop.verified?"✔ Verified business":v0?"Status: "+esc(v0.status):"Not verified yet"}</b><small>${esc(v0?.note||"Customers can find and order from verified shops only.")}</small>`)+(shop.verified||v0?.status=="pending"?"":card(`${field("cac","CAC number (if registered)",v0?.cac_number)}<small>Photo of your food business from outside, showing its name</small><input type="file" id="prem" accept="image/*"><small>Photo of your food handler certificate or business food permit</small><input type="file" id="perm" accept="image/*"><button class="go" data-a="verify">Send for verification</button>`))}
  if(tab=="Ads")h+=card(`<b>Perks that bring funded customers</b><label><input type="checkbox" id="pr" style="width:auto" ${shop.priority?"checked":""}> Priority preparation</label><label><input type="checkbox" id="pl" style="width:auto" ${shop.price_lock?"checked":""}> Lock prices on auto-orders</label>${field("re","Free treat every how many orders? (2 to 50, empty = off)",shop.reward_every,'type="number"')}<button data-a="perks">Save perks</button>`);
  if(tab=="Ads")h+=`<h3>Price slash deal</h3>`+(menu.length?`<select id="dd" aria-label="Dish">${menu.map(d=>`<option value="${d.id}">${esc(d.name)}</option>`).join("")}</select>${field("pct","Percent off, 1 to 90 (0 ends the deal)","",'type="number"')}<select id="when" aria-label="When"><option value="weekdays">Weekdays</option><option value="weekends">Weekends</option><option value="daily">Every day</option></select><button data-a="deal">Save deal</button>`+menu.filter(d=>d.deal_pct).map(d=>card(`${esc(d.name)}: ${d.deal_pct}% off, ${esc(d.deal_when)}`)).join(""):"<small>Add a dish first.</small>")+`<h3>New ad</h3>${field("head","Headline, e.g. Friday special dinner")}${field("offer","Offer details")}<button class="go" data-a="ad">Save ad draft</button>`+list(x.ads,a=>card(`<b>${esc(a.headline)}</b><small>${esc(a.offer)}</small><button data-a="unad" data-id="${a.id}">Delete</button>`),"No ads yet.");
- if(tab=="Messages"){const ids=[...new Set(x.messages.map(m=>m.customer_id))];h+=list(ids,(c,i)=>card(x.messages.filter(m=>m.customer_id==c).map(m=>`<small>${m.sender==user.id?"You":"Customer"}: ${esc(m.body)}</small>`).join("")+field("m"+i,"Reply")+`<button data-a="say" data-id="${c}" data-i="${i}">Send</button>`),"No customer messages yet.")}
+ if(tab=="Messages"){const ids=[...new Set(x.messages.map(m=>m.customer_id))];h+=list(ids,(c,i)=>card(x.messages.filter(m=>m.customer_id==c).map(m=>`<small>${m.sender==user.id?"You":"Customer"}: ${esc(m.body)}</small>`).join("")+field("m"+i,"Reply")+`<button data-a="report" data-id="chat:${c}">Report customer</button><button data-a="block" data-id="${c}">Block customer</button><button data-a="say" data-id="${c}" data-i="${i}">Send</button>`),"No customer messages yet.")}
  if(tab=="Bookings")h+=list(x.inquiries,q=>card(`<p>${esc(q.body)}</p>`+(q.reply?`<small>You: ${esc(q.reply)}</small>`:field("q"+q.id,"Reply")+`<button data-a="reply" data-id="${q.id}">Send</button>`)),"No booking inquiries yet.");
  if(tab=="Reviews")h+=list(x.reviews,r=>card(`<b>${[["taste","Taste"],["neatness","Neatness"],["service","Service"],["speed","Speed"],["worth","Value"],["packaging","Packaging"]].filter(([k])=>r[k]).map(([k,l])=>l+" "+r[k]).join(" · ")}</b><small>${esc(r.body)}</small>`),"No reviews yet.");
  if(tab=="Support")h+=list(x.support,m=>card(`<small>${m.from_support?"Support":"You"}</small>${esc(m.body)}`),"No messages yet.")+field("sup","Message support")+`<button class="go" data-a="help">Send</button>`;
@@ -70,7 +72,7 @@ const photoField=label=>`<small>${label}</small><input id="photo" type="file" ac
 const check=r=>{if(r.error)throw r.error;return r.data};
 async function load(){
  shop=null;menu=[];
- x={orders:[],messages:[],inquiries:[],reviews:[],ads:[],support:[]};
+ x={orders:[],messages:[],inquiries:[],reviews:[],ads:[],support:[],verifications:[],payouts:[],withdrawals:[]};
  if(user){
   shop=check(await db.from("shops").select("*").eq("owner",user.id).maybeSingle());
   if(shop)menu=check(await db.from("menu_items").select("*").eq("shop_id",shop.id).order("name"));
@@ -87,7 +89,7 @@ async function upload(id="photo"){
 }
 function render(){
  if(!user){
-  $("view").innerHTML=`<h1>Sell your food</h1>${field("email","Email","",'type="email" autocomplete="email"')}${field("pass","Password (8 or more characters)","",'type="password"')}<button class="go" data-a="login">Log in</button><button data-a="signup">Create seller account</button>`;
+  $("view").innerHTML=`<h1>Sell your food</h1>${field("email","Email","",'type="email" autocomplete="email"')}${field("pass","Password (8 or more characters)","",'type="password"')}<button class="go" data-a="login">Log in</button><button data-a="signup">Create seller account</button><small>By creating an account you agree to our <a href="privacy.html">terms and privacy policy</a>.</small>`;
   return;
  }
  const s=shop||{};
@@ -99,7 +101,7 @@ function render(){
  if(shop&&tab=="Menu"&&menu.length)h+=`<h3>Portions and extras</h3><select id="ed" aria-label="Dish">${menu.map(d=>`<option value="${d.id}">${esc(d.name)} (${d.portions??"no limit"})</option>`).join("")}</select>${field("por","Portions left (empty = no limit)","",'type="number" min="0"')}${field("ext","Extras, e.g. Chicken:500, Plantain:300")}<button data-a="stockx">Save portions and extras</button>`;
  if(shop?.verified&&tab=="Shop")h="<small>✔ Verified business</small>"+h;
  if(shop&&tab=="Shop")h+=`<button data-a="geo">${shop.lat?"Update":"Set"} shop location (tap while at your shop)</button>`;
- $("view").innerHTML=(shop?nav():"")+h+`<button data-a="out">Log out</button>`;
+ $("view").innerHTML=(shop?nav():"")+h+`<button data-a="out">Log out</button><button data-a="delacc">Delete my account</button><p><a href="privacy.html">Privacy and terms</a></p>`;
 }
 const showQR=()=>{if($("qr")&&!$("qr").firstChild)new QRCode($("qr"),{text:location.origin+location.pathname.replace(/[^/]*$/,"")+"shop.html?shop="+shop.id,width:200,height:200})};
 new MutationObserver(showQR).observe($("view"),{childList:true});
@@ -146,6 +148,13 @@ document.body.onclick=async e=>{
   if(a=="stockx"){const extras=v("ext").split(",").map(t=>t.split(":")).filter(t=>t[0].trim()&&Number(t[1])>=0).map(t=>({n:t[0].trim(),p:Number(t[1])}));const row={portions:v("por")===""?null:parseInt(v("por"))};if(v("ext"))row.extras=extras;check(await db.from("menu_items").update(row).eq("id",v("ed")));await load();say("Saved.")}
   if(a=="geo"){const p=await new Promise((ok,no)=>navigator.geolocation.getCurrentPosition(ok,()=>no(new Error("Allow location and try again.")),{enableHighAccuracy:true,timeout:15000}));check(await db.from("shops").update({lat:p.coords.latitude,lng:p.coords.longitude}).eq("id",shop.id));await load();say("Location saved.")}
   if(a=="perks"){check(await db.from("shops").update({priority:$("pr").checked,price_lock:$("pl").checked,reward_every:parseInt(v("re"))||null}).eq("id",shop.id));await load();say("Perks saved.")}
+  if(a=="report"){const reason=prompt("What is wrong?");if(reason){check(await db.from("reports").insert({target:id,reason:reason.slice(0,500)}));say("Reported. We will review it.")}}
+  if(a=="delacc"){if(confirm("Ask us to delete your account and personal data?")){const r=await db.from("deletion_requests").insert({});if(r.error&&r.error.code!="23505")throw r.error;await db.auth.signOut();say("Deletion requested. We act within 30 days.")}}
+  if(a=="block"){check(await db.from("blocks").insert({blocked:id,label:"Customer"}));say("Customer blocked from chat.")}
+  if(a=="bank"){check(await db.rpc("save_payout",{bank:v("bank"),num:v("acct"),holder:v("holder")}));await load();say("Bank details saved.")}
+  if(a=="withdraw"){check(await db.rpc("request_withdrawal",{amt:Number(v("amt"))}));await load();say("Withdrawal requested.")}
+  if(a=="verify"){const send=async(id,n)=>{const f=$(id).files[0];if(!f)throw new Error("Add both photos.");if(f.size>5e6)throw new Error("Each photo must be under 5 MB.");const path=user.id+"/"+Date.now()+"-"+n+"."+f.name.split(".").pop().toLowerCase();check(await db.storage.from("verification").upload(path,f));return path};
+   const premises=await send("prem","premises"),permit=await send("perm","permit");check(await db.rpc("submit_verification",{cac:v("cac"),premises,permit}));await load();say("Sent. We will review it.")}
   if(a=="stock"){check(await db.from("menu_items").update({sold_out:!d.sold_out}).eq("id",d.id));await load()}
   if(a=="del"){check(await db.from("menu_items").delete().eq("id",d.id));await load()}
  }catch(err){say(err.message)}
