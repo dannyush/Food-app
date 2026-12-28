@@ -35,6 +35,10 @@ input,select{background:#f4f3f6;border-color:#f4f3f6;border-radius:16px;padding:
 .card{border:1px solid var(--line);box-shadow:0 3px 14px #0000000f}h2{font-size:1.3rem}h3{border-bottom:3px solid var(--line);padding-bottom:6px}
 .tabbar{left:10px;right:10px;bottom:10px;border:1px solid var(--line);border-radius:99px;box-shadow:0 6px 24px #0002;max-width:540px;margin:auto;padding:8px 4px}.tabbar .on{background:var(--hi);color:var(--pri);border-radius:99px}
 #msg:not(:empty){bottom:100px}main{padding-bottom:130px}
+:root.dark{--bg:#101314;--card:#1b1f22;--ink:#f0f2f4;--mut:#9aa0a6;--line:#343a40;--hi:#2f2421;--pri:#17968a;color-scheme:dark}
+:root.dark body{background:var(--bg)}:root.dark input,:root.dark select{background:#1b1f22;border-color:var(--line)}:root.dark .hero span{background:var(--card)}
+#mode{position:absolute;top:10px;right:10px;width:44px;height:44px;padding:0;margin:0;border-radius:50%;z-index:20;background:var(--card);border:1px solid var(--line)}.hero{padding-right:64px}
+.bar{height:10px;border-radius:9px;background:var(--line);overflow:hidden;margin:8px 0}.bar i{display:block;height:100%;background:var(--pri)}.ava{display:inline-grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--hi);margin-right:8px;font-weight:700}
 </style>
 </head>
 <body>
@@ -196,6 +200,12 @@ db.auth.onAuthStateChange((event,session)=>{
  if(event!="INITIAL_SESSION"&&next?.id===user?.id)return;
  user=next;setTimeout(()=>load().catch(err=>say(err.message)));
 });
+</script>
+<script>
+(()=>{const r=document.documentElement,b=document.createElement("button");b.id="mode";
+const set=d=>{r.classList.toggle("dark",d);b.textContent=d?"☀️":"🌙";b.setAttribute("aria-label",d?"Switch to light mode":"Switch to dark mode");try{localStorage.setItem("mode",d?"dark":"light")}catch(e){}};
+let d=false;try{d=localStorage.getItem("mode")=="dark"}catch(e){}
+document.body.appendChild(b);set(d);b.onclick=e=>{e.stopPropagation();set(!r.classList.contains("dark"))}})();
 </script>
 </body>
 </html>
