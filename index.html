@@ -26,6 +26,8 @@ main{padding-bottom:110px}
 .tabbar{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;background:var(--card);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:5}
 .tabbar button{flex:1;max-width:100px;border:0;margin:0;padding:6px 0;font-size:12px}.tabbar b{display:block;font-size:19px}.tabbar .on{background:var(--hi)}
 #msg:not(:empty){position:fixed;left:12px;right:12px;bottom:80px;background:var(--ink);color:var(--bg);padding:12px;border-radius:14px;z-index:9}
+.dish{flex-wrap:wrap;gap:8px}.dish div{flex:1 1 60%;min-width:0;overflow-wrap:anywhere}.dish img{width:96px;height:96px;object-fit:cover;border-radius:12px}.dish button{flex:1;white-space:nowrap}
+.tabbar{padding-bottom:calc(14px + env(safe-area-inset-bottom))}main{padding-bottom:120px}
 </style>
 </head>
 <body>
@@ -66,6 +68,7 @@ function page(){
 }
 const $=i=>document.getElementById(i),v=i=>$(i).value.trim();
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const KINDS=["Food","Drinks","Pastries","Snacks","Fast food","Fine dining","Budget meals","Other"];
 let aiData="",CATS=["Combo","Breakfast","Lunch","Dinner","Drinks","Other"];
 const opts=()=>CATS.map(c=>`<option>${c}</option>`).join("");
 const say=t=>$("msg").textContent=t;
@@ -97,8 +100,8 @@ function render(){
  const s=shop||{};
  let h=`<h1>${shop?"Your shop":"Set up your shop"}</h1>`+(s.photo_url?`<img src="${esc(s.photo_url)}" alt="Shop photo">`:"")+
  field("name","Business name",s.name)+field("food","Type of food",s.food_type)+field("about","About your business",s.about)+field("address","Shop address",s.address)+field("phone","Business phone",s.phone,'type="tel"')+field("hours","Opening hours",s.hours)+field("fee","Delivery fee in naira",s.delivery_fee??0,'type="number" min="0"')+field("seats","Seats for reservations",s.seats??0,'type="number" min="0"')+photoField("Profile photo")+`<button class="go" data-a="shop">Save shop</button>`;
- if(shop&&tab=="Menu")h=`<h2>Menu</h2>`+CATS.map(c=>{const g=menu.map((d,i)=>[d,i]).filter(([d])=>(d.category||"Other")==c);return g.length?`<h3>${c}</h3>`+g.map(([d,i])=>`<div class="card">${d.photo_url?`<img src="${esc(d.photo_url)}" alt="">`:""}<div><b>${esc(d.name)}</b><small>₦${Number(d.price).toLocaleString()} ${d.sold_out?"(sold out)":""}</small></div><button data-a="stock" data-i="${i}">${d.sold_out?"Restock":"Sold out"}</button><button data-a="price" data-i="${i}">Price</button><button data-a="del" data-i="${i}">Remove</button></div>`).join(""):""}).join("")+
- `<h3>Add a dish</h3>`+field("dish","Dish name")+field("price","Price in naira","",'type="number" min="0"')+field("desc","Description")+`<select id="cat" aria-label="Menu section">${opts()}</select>`+(menu.length?`<small>For a combo, tick its dishes.</small>${menu.filter(d=>d.category!="Combo").map(d=>`<label><input type="checkbox" class="cb" value="${esc(d.name)}" style="width:auto"> ${esc(d.name)}</label><br>`).join("")}`:"")+`<button data-a="aiphoto">✨ Create AI photo from dish name</button><img id="aiimg" alt="AI preview" ${aiData?`src="${aiData}"`:"hidden"} style="max-width:100%"><small>Or upload your own photo:</small><input id="dphoto" type="file" accept="image/*" aria-label="Dish photo"><button class="go" data-a="add">Add to menu</button>`;
+ if(shop&&tab=="Menu")h=`<h2>Menu</h2>`+CATS.map(c=>{const g=menu.map((d,i)=>[d,i]).filter(([d])=>(d.category||"Other")==c);return g.length?`<h3>${c}</h3>`+g.map(([d,i])=>`<div class="card dish">${d.photo_url?`<img src="${esc(d.photo_url)}" alt="">`:""}<div><b>${esc(d.name)}</b><small>₦${Number(d.price).toLocaleString()} ${d.sold_out?"(sold out)":""}</small></div><button data-a="stock" data-i="${i}">${d.sold_out?"Restock":"Sold out"}</button><button data-a="price" data-i="${i}">Price</button><button data-a="kind" data-i="${i}">${esc(d.kind||"Set category")}</button><button data-a="del" data-i="${i}">Remove</button></div>`).join(""):""}).join("")+
+ `<h3>Add a dish</h3>`+field("dish","Dish name")+field("price","Price in naira","",'type="number" min="0"')+field("desc","Description")+`<select id="kind" aria-label="Food category"><option value="">Choose a food category</option>${KINDS.map(k=>`<option>${k}</option>`).join("")}</select><select id="cat" aria-label="Menu section">${opts()}</select>`+(menu.length?`<small>For a combo, tick its dishes.</small>${menu.filter(d=>d.category!="Combo").map(d=>`<label><input type="checkbox" class="cb" value="${esc(d.name)}" style="width:auto"> ${esc(d.name)}</label><br>`).join("")}`:"")+`<button data-a="aiphoto">✨ Create AI photo from dish name</button><img id="aiimg" alt="AI preview" ${aiData?`src="${aiData}"`:"hidden"} style="max-width:100%"><small>Or upload your own photo:</small><input id="dphoto" type="file" accept="image/*" aria-label="Dish photo"><button class="go" data-a="add">Add to menu</button>`;
  if(shop&&tab!="Shop"&&tab!="Menu")h=page();
  if(shop&&tab=="Menu"&&menu.length)h+=`<h3>Portions and extras</h3><select id="ed" aria-label="Dish">${menu.map(d=>`<option value="${d.id}">${esc(d.name)} (${d.portions??"no limit"})</option>`).join("")}</select>${field("por","Portions left (empty = no limit)","",'type="number" min="0"')}${field("ext","Extras, e.g. Chicken:500, Plantain:300")}<button data-a="stockx">Save portions and extras</button>`;
  if(shop?.verified&&tab=="Shop")h="<small>✔ Verified business</small>"+h;
@@ -134,6 +137,7 @@ document.body.onclick=async e=>{
    if(error||!data?.image){let why="";try{why=(await error.context.json()).error}catch(_){}throw new Error(why||"Could not make the photo.")}
    aiData=data.image;$("aiimg").src=aiData;$("aiimg").hidden=false;say("AI photo ready. Add the dish to use it, or make another.");
   }
+  if(a=="kind"){const t=prompt("Type a number for "+d.name+":\n"+KINDS.map((k,n)=>(n+1)+". "+k).join("\n"));if(t!==null){const k=KINDS[Number(t)-1];if(!k)throw new Error("Choose a number from the list.");check(await db.from("menu_items").update({kind:k}).eq("id",d.id));await load()}}
   if(a=="price"){const t=prompt("New price in naira for "+d.name,d.price);if(t!==null){const p=Number(t);if(!t.trim()||!(p>=0))throw new Error("Enter a valid price.");check(await db.from("menu_items").update({price:p}).eq("id",d.id));await load()}}
   if(a=="secdeal"){const pct=Number(v("spct"));if(v("spct")===""||!Number.isInteger(pct)||pct<0||pct>90)throw new Error("Enter 0 to 90.");check(await db.from("menu_items").update({deal_pct:pct||null,deal_when:pct?v("swhen"):null}).eq("shop_id",shop.id).eq("category",v("sec")));await load();say("Section deal saved.")}
   if(a=="add"){
@@ -142,7 +146,7 @@ document.body.onclick=async e=>{
    let url=await upload("dphoto");
    if(!url&&aiData){const path=user.id+"/"+Date.now()+"-ai.jpg";check(await db.storage.from("photos").upload(path,await (await fetch(aiData)).blob(),{contentType:"image/jpeg"}));url=db.storage.from("photos").getPublicUrl(path).data.publicUrl}
    const picked=[...document.querySelectorAll(".cb:checked")].map(c=>c.value).join(" + ");
-   check(await db.from("menu_items").insert({shop_id:shop.id,name:v("dish"),price,description:[v("cat")=="Combo"?picked:"",v("desc")].filter(Boolean).join(". "),category:v("cat"),photo_url:url}));
+   check(await db.from("menu_items").insert({shop_id:shop.id,name:v("dish"),price,description:[v("cat")=="Combo"?picked:"",v("desc")].filter(Boolean).join(". "),category:v("cat"),kind:v("kind")||"Other",photo_url:url}));
    aiData="";
    await load();say("Dish added.");
   }
