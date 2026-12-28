@@ -39,6 +39,7 @@ input,select{background:#f4f3f6;border-color:#f4f3f6;border-radius:16px;padding:
 :root.dark body{background:var(--bg)}:root.dark input,:root.dark select{background:#1b1f22;border-color:var(--line)}:root.dark .hero span{background:var(--card)}
 #mode{position:absolute;top:10px;right:10px;width:44px;height:44px;padding:0;margin:0;border-radius:50%;z-index:20;background:var(--card);border:1px solid var(--line)}.hero{padding-right:64px}
 .bar{height:10px;border-radius:9px;background:var(--line);overflow:hidden;margin:8px 0}.bar i{display:block;height:100%;background:var(--pri)}.ava{display:inline-grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--hi);margin-right:8px;font-weight:700}
+.hero{padding-top:64px}
 </style>
 </head>
 <body>
@@ -207,5 +208,17 @@ const set=d=>{r.classList.toggle("dark",d);b.textContent=d?"☀️":"🌙";b.set
 let d=false;try{d=localStorage.getItem("mode")=="dark"}catch(e){}
 document.body.appendChild(b);set(d);b.onclick=e=>{e.stopPropagation();set(!r.classList.contains("dark"))}})();
 </script>
+<script>
+(()=>{const get=()=>{try{return localStorage.getItem("role")}catch(e){return null}},put=r=>{try{localStorage.setItem("role",r)}catch(e){}};
+const q=new URLSearchParams(location.search).get("role");if(q=="seller")put("seller");
+const go=()=>location.replace("shop.html"+location.search+location.hash);
+if(get()=="customer")return go();
+if(get()=="seller"||location.hash.includes("access_token"))return;
+const d=document.createElement("div");d.style.cssText="position:fixed;inset:0;z-index:99;background:var(--bg,#fff);color:var(--ink,#111);display:flex;flex-direction:column;justify-content:center;gap:14px;padding:24px;text-align:center";
+d.innerHTML='<h1>How will you use the app?</h1><button data-r="customer" style="padding:22px;font-size:1.1rem">🍽️ I want to order food</button><button data-r="seller" style="padding:22px;font-size:1.1rem">🏪 I want to sell food</button><small>You can switch later.</small>';
+d.onclick=e=>{const b=e.target.closest("button");if(!b)return;e.stopPropagation();put(b.dataset.r);b.dataset.r=="customer"?go():d.remove()};
+document.body.appendChild(d)})();
+</script>
+<a href="shop.html" style="position:absolute;top:18px;right:64px;z-index:20;background:var(--card,#fff);color:var(--ink,#111);border-radius:99px;padding:8px 14px;text-decoration:none;font-size:13px">🍽️ Order food</a>
 </body>
 </html>
