@@ -1,37 +1,45 @@
 <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My food plan</title>
-<style>body{font-family:sans-serif;max-width:480px;margin:auto;padding:12px}button{padding:8px 12px;border:1px solid #999;border-radius:8px;background:#fff;color:#000}.on{background:#0a7a4b;color:#fff}.card{border:1px solid #ddd;border-radius:12px;padding:10px;margin:10px 0}.row{display:flex;gap:8px;align-items:center;margin:6px 0;touch-action:pan-y}.row span{flex:1;text-align:center}</style>
-<h2>My food plan</h2><div id="top"></div><div id="meals"></div><p><small>Swipe a food left or right to change it. Diet mode suggests lighter choices; it is not medical advice.</small></p>
+<style>
+body{font-family:system-ui,sans-serif;max-width:480px;margin:auto;padding:12px;background:#fff6ea;color:#2b1a10}button{font:inherit;border:0;cursor:pointer;color:inherit}
+header{background:linear-gradient(135deg,#ff7a18,#e8305a);color:#fff;border-radius:22px;padding:18px}header h1{margin:0}
+#days{display:flex;gap:6px;overflow-x:auto;margin:12px 0}#days button,#diet{padding:10px 14px;border-radius:20px;background:#fff}#days .on,#diet.on{background:#0a8a55;color:#fff}
+.card{background:#fff;border-radius:22px;padding:12px;margin:14px 0;box-shadow:0 6px 18px #0001;animation:up .4s}
+.plate{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.food{background:#fff1dc;border-radius:16px;padding:10px 4px;touch-action:pan-y}.food:active{transform:scale(.94)}.food i{display:block;font-style:normal;font-size:38px;animation:pop .35s}.food small{display:block;color:#a05a20}
+#sheet{position:fixed;inset:auto 0 0;max-width:480px;margin:auto;background:#fff;border-radius:24px 24px 0 0;box-shadow:0 -10px 40px #0004;padding:14px;max-height:65vh;overflow:auto;animation:up .25s}#sheet .plate .on{outline:3px solid #0a8a55}
+@keyframes up{from{opacity:0;transform:translateY(20px)}}@keyframes pop{from{transform:scale(.4)}}
+</style>
+<header><h1>🍲 My food plan</h1>Tap one food to change just that one</header>
+<div id="days"></div><button id="diet" data-diet></button><div id="meals"></div><div id="sheet" hidden></div>
+<p><small>Diet mode suggests lighter choices; it is not medical advice.</small></p>
 <script>
-// [name, choices for Everyday, choices for Diet]
-const P=[["Protein"],["Fish","Chicken","Beef","Goat meat","Turkey","Ponmo","Shaki","Snail"],["Grilled fish","Boiled chicken","Boiled egg","Lean beef"]];
-const prot=d=>P[d?2:1];
-const G={
-Breakfast:{
- "Pap or custard":[["Pap","Custard","Oats"],["Akara","Moi moi","Boiled egg"]],
- "Bread and tea":[["Agege bread","Wheat bread"],["Fried egg","Sardine","Beans"]],
- "Yam or plantain":[["Boiled yam","Boiled plantain","Sweet potato"],["Egg sauce","Garden egg sauce","Fish sauce"]]},
-Lunch:{
- "Swallow and soup":[["Eba","Semo","Amala","Pounded yam","Fufu","Wheat"],["Egusi","Ogbono","Okro","Ewedu and stew","Vegetable (efo riro)","Bitter leaf","Oha","Afang"],1],
- "Rice":[["Jollof rice","Fried rice","White rice","Ofada rice","Coconut rice"],["Tomato stew","Ayamase","Vegetable sauce"],1],
- "Beans":[["Beans porridge","Ewa agoyin"],["Plantain","Vegetables","Garri"],1]},
-Dinner:{
- "Light meals":[["Moi moi","Yam porridge","Plantain porridge","Spaghetti"],["Vegetables","Coleslaw","Fruit"],1],
- "Pepper soup":[["Pepper soup"],["Boiled yam","Unripe plantain","White rice"],1],
- "Swallow and soup":[["Wheat","Amala","Eba","Semo"],["Okro","Vegetable (efo riro)","Ewedu and stew"],1]}};
-const DIET={"Agege bread":0,"Fried egg":0,"Custard":0,"Pounded yam":0,"Semo":0,"Eba":0,"Fried rice":0,"Coconut rice":0,"Jollof rice":0,"Spaghetti":0,"Garri":0};
-let day=0,diet=false,pick={};
-try{({diet,pick}=JSON.parse(localStorage.plan))}catch(e){}
-const list=(a,i)=>diet&&i<2?a.filter(x=>!(x in DIET)):a;
-function parts(m){const k=day+m+diet,names=Object.keys(G[m]);const c=pick[k]||(pick[k]=[day%names.length,day,day,day]);
- const g=G[m][names[c[0]%names.length]],opts=[names,list(g[0],0),list(g[1],1)];if(g[2])opts.push(prot(diet));return[c,opts]}
+const $=i=>document.getElementById(i),S=s=>s.split(",");
+const ICON={Eba:"🟡",Semo:"⚪",Amala:"🟤","Pounded yam":"⚪",Fufu:"⚪",Wheat:"🟤","Jollof rice":"🍛","Fried rice":"🍚","White rice":"🍚","Ofada rice":"🍚",Spaghetti:"🍝",Beans:"🫘","Beans porridge":"🫘",Plantain:"🍌","Boiled yam":"🍠","Yam porridge":"🍠","Sweet potato":"🍠",Pap:"🥣",Custard:"🥣",Oats:"🥣","Agege bread":"🍞","Wheat bread":"🍞",Akara:"🧆","Moi moi":"🍮",Fish:"🐟","Grilled fish":"🐟",Sardine:"🐟",Chicken:"🍗","Boiled chicken":"🍗",Turkey:"🍗",Beef:"🥩","Goat meat":"🥩",Shaki:"🥩",Ponmo:"🥩",Snail:"🐌",Egg:"🥚",Vegetables:"🥬",Coleslaw:"🥗",Fruit:"🍉",Garri:"🌾"};
+const SWALLOW=S("Eba,Semo,Amala,Pounded yam,Fufu,Wheat"),SOUP=S("Egusi,Ogbono,Okro,Ewedu,Efo riro,Bitter leaf,Oha,Afang"),SIDE=S("Plantain,Spaghetti,Beans,Moi moi,Coleslaw,Vegetables,Fruit,Garri");
+const BM=S("Pap,Custard,Oats,Agege bread,Wheat bread,Boiled yam,Sweet potato,Plantain"),BS=S("Akara,Moi moi,Beans,Egg sauce,Garden egg sauce,Fruit");
+const MAIN=[...S("Jollof rice,Fried rice,White rice,Ofada rice,Spaghetti,Beans porridge,Yam porridge,Boiled yam"),...SWALLOW];
+const HEAVY=S("Eba,Semo,Pounded yam,Jollof rice,Fried rice,Spaghetti,Agege bread,Custard,Garri");
+const PROT=S("Fish,Chicken,Beef,Goat meat,Turkey,Ponmo,Shaki,Snail,Egg"),LEAN=S("Grilled fish,Boiled chicken,Egg,Snail");
+const START={Breakfast:["Pap","Akara","Egg"],Lunch:["Jollof rice","Plantain","Beef"],Dinner:["Amala","Ewedu","Fish"]};
+const DAYS=S("Mon,Tue,Wed,Thu,Fri,Sat,Sun"),LABEL=["Main","Side or soup","Protein"];
+let day=0,diet=false,plan={},open=null;
+try{({diet,plan}=JSON.parse(localStorage.plan2))}catch(e){}
+function opts(m,j){const c=plate(m);let a=j==2?(diet?LEAN:PROT):m=="Breakfast"?(j?BS:BM):j?(SWALLOW.includes(c[0])?SOUP:SIDE):MAIN;return diet&&j<2?a.filter(x=>!HEAVY.includes(x)):a}
+function plate(m){return plan[day+m]||(plan[day+m]=[...START[m]])}
+function set(m,j,v){const c=plate(m);c[j]=v;
+ // only a swallow needs soup; otherwise the other foods stay as they are
+ if(!j&&m!="Breakfast"){if(SWALLOW.includes(v)!=SOUP.includes(c[1]))c[1]=SWALLOW.includes(v)?"Egusi":"Plantain"}draw()}
+const face=v=>`<i>${ICON[v]||(SOUP.includes(v)?"🍲":"🥘")}</i><b>${v}</b>`;
 function draw(){
- top_.innerHTML=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map((d,i)=>`<button data-d="${i}" class="${i==day?"on":""}">${d}</button>`).join(" ")+`<p><button data-diet class="${diet?"on":""}">Diet mode: ${diet?"on":"off"}</button></p>`;
- meals.innerHTML=Object.keys(G).map(m=>{const[c,o]=parts(m);return `<div class="card"><b>${m} combo</b>`+o.map((a,j)=>`<div class="row" data-m="${m}" data-j="${j}"><button data-s="-1">‹</button><span>${a[c[j]%a.length]}</span><button data-s="1">›</button></div>`).join("")+`</div>`}).join("");
- try{localStorage.plan=JSON.stringify({diet,pick})}catch(e){}}
-const top_=document.getElementById("top"),meals=document.getElementById("meals");
-function swap(row,s){const[c,o]=parts(row.dataset.m),j=+row.dataset.j,n=o[j].length;c[j]=(c[j]%n+s+n)%n;draw()}
-document.onclick=e=>{const b=e.target.closest("button");if(!b)return;if(b.dataset.s)return swap(b.parentNode,+b.dataset.s);if(b.dataset.d)day=+b.dataset.d;else diet=!diet;draw()};
-let x=0,r;meals.ontouchstart=e=>{r=e.target.closest(".row");x=e.touches[0].clientX};
-meals.ontouchend=e=>{const d=e.changedTouches[0].clientX-x;if(r&&Math.abs(d)>40)swap(r,d<0?1:-1)};
+ $("days").innerHTML=DAYS.map((d,i)=>`<button data-d="${i}" class="${i==day?"on":""}">${d}</button>`).join("");
+ $("diet").textContent="🥗 Diet mode: "+(diet?"on":"off");$("diet").className=diet?"on":"";
+ $("meals").innerHTML=Object.keys(START).map((m,n)=>`<div class="card"><h3>${["🌅","☀️","🌙"][n]} ${m}</h3><div class="plate">${plate(m).map((v,j)=>`<button class="food" data-m="${m}" data-j="${j}"><small>${LABEL[j]}</small>${face(v)}</button>`).join("")}</div></div>`).join("");
+ $("sheet").hidden=!open;if(open){const[m,j]=open;$("sheet").innerHTML=`<p><b>Change ${plate(m)[j]} to:</b> <button data-x>✕ Close</button></p><div class="plate">${opts(m,j).map(v=>`<button class="food ${v==plate(m)[j]?"on":""}" data-v="${v}">${face(v)}</button>`).join("")}</div>`}
+ try{localStorage.plan2=JSON.stringify({diet,plan})}catch(e){}}
+let x=0,el,swiped=false;
+$("meals").ontouchstart=e=>{el=e.target.closest(".food");x=e.touches[0].clientX;swiped=false};
+$("meals").ontouchend=e=>{const d=e.changedTouches[0].clientX-x;if(el&&Math.abs(d)>40){swiped=true;const{m}=el.dataset,j=+el.dataset.j,a=opts(m,j);set(m,j,a[(a.indexOf(plate(m)[j])+(d<0?1:-1)+a.length)%a.length])}};
+document.onclick=e=>{const b=e.target.closest("button");if(!b||swiped){swiped=false;return}const d=b.dataset;
+ if(d.v){const[m,j]=open;open=null;return set(m,j,d.v)}
+ if(d.m)open=[d.m,+d.j];else{open=null;if(d.d)day=+d.d;else if("diet" in d)diet=!diet}draw()};
 draw();
 </script>
