@@ -21,6 +21,7 @@ main{padding-bottom:110px}
 .tabbar{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:2px;background:var(--card);border-top:1px solid var(--line);padding:8px 4px calc(8px + env(safe-area-inset-bottom));z-index:5}
 .tabbar button{flex:1;max-width:100px;border:0;margin:0;padding:8px 0;font-size:12px}
 #msg:not(:empty){bottom:76px}
+.plate{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}.tile{border-radius:18px;background:var(--hi);border:0;margin:0;padding:10px 4px;font-size:13px}.tile i{display:block;font-style:normal;font-size:34px}
 </style></head><body>
 <main><div id="view">Loading…</div><p id="msg" role="status"></p></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -93,9 +94,20 @@ function balancePlan(days,meals){
 }
 let schedules=[];
 const autoBox=()=>`<div class="box"><b>Auto-order the next 7 days</b><small>Orders the shop meals in your plan, paid from funds, about an hour before 8am, 1pm and 7pm.</small>${inp("an","Your name")}${inp("ap","Phone number",'type="tel"')}<button data-a="auto">Start auto-order</button>${schedules.filter(s=>s.status!="ordered").map(s=>`<small>${esc(s.label)} · ${new Date(s.run_at).toLocaleString()} · ${s.status}${s.note?": "+esc(s.note):""}</small><button data-a="skip" data-id="${s.id}">Skip</button>`).join("")}</div>`;
+let pickAt="";
+const ICONS=[[/egg/i,"🥚"],[/fish/i,"🐟"],[/chicken|turkey/i,"🍗"],[/beef|meat|ponmo/i,"🥩"],[/snail/i,"🐌"],[/soup|ewedu|stew|sauce/i,"🍲"],[/rice/i,"🍛"],[/beans/i,"🫘"],[/plantain/i,"🍌"],[/spaghetti|noodle/i,"🍝"],[/yam|potato/i,"🍠"],[/eba|amala|fufu|semo|tuwo/i,"🫓"],[/pap|custard|oats/i,"🥣"],[/bread/i,"🍞"],[/akara/i,"🧆"],[/salad|slaw|avocado/i,"🥗"],[/tea/i,"🍵"]];
+const icon=n=>(ICONS.find(([r])=>r.test(n))||[0,"🍽️"])[1];
+const parts=n=>n.split(/\s*,\s*|\s+and\s+/i).filter(Boolean);
+function choices(n){
+ const g=Object.keys(FOODS).find(g=>foods(g).some(f=>f.toLowerCase()==n.toLowerCase()));
+ const list=g=="Side"||g=="Staple"?[...foods("Side"),...foods("Staple")]:g?foods(g):Object.keys(FOODS).flatMap(foods);
+ const no=v("px").toLowerCase().split(",").map(t=>t.trim()).filter(Boolean);
+ return list.filter(f=>f.toLowerCase()!=n.toLowerCase()&&!no.some(w=>f.toLowerCase().includes(w)));
+}
+const plate=(x,i,j)=>`<div class="plate">${parts(x.n).map((f,k)=>`<button class="tile" data-a="food" data-id="${i}_${j}_${k}"><i>${icon(f)}</i>${esc(f)}</button>`).join("")}</div>`+(pickAt.startsWith(i+"_"+j+"_")&&parts(x.n)[pickAt.split("_")[2]]?`<b>Change ${esc(parts(x.n)[pickAt.split("_")[2]])} to:</b><div class="plate">${choices(parts(x.n)[pickAt.split("_")[2]]).map(f=>`<button class="tile" data-a="setfood" data-id="${esc(f)}"><i>${icon(f)}</i>${esc(f)}</button>`).join("")}</div>`:"");
 function planView(){
  const months={};plan.forEach((d,i)=>{const m=d.date.slice(4,7)+" "+d.date.slice(-4);(months[m]=months[m]||[]).push([d,i])});
- return `<h1>Meal plan</h1>${builder()}${autoBox()}<select id="pd" aria-label="Length"><option value="7">One week</option><option value="30">One month</option><option value="365">One year</option></select><select id="pm" aria-label="Meals per day"><option value="3">3 meals a day</option><option value="2">2 meals a day</option><option value="1">1 meal a day</option></select>${inp("pb","Most to pay per shop meal (₦, optional)",'type="number"')}${inp("px","Foods to avoid, e.g. beans, fish")}<label><input type="checkbox" id="ph" checked> Include my home meals and mixes</label><button class="go" data-a="plan">Make my plan</button><button data-a="balplan">Plan from my balance (${naira(balance())})</button>${planNote?`<div class="box">${esc(planNote)}</div>`:""}<small>Check allergies with whoever cooks your food.</small>`+Object.entries(months).map(([m,l],k)=>`<details ${k?"":"open"}><summary><b>${m}</b></summary>${l.map(([d,i])=>`<div class="box"><b>${d.date.slice(0,10)}</b>${d.meals.map((x,j)=>`<small>${esc(x.n)}${x.p?" · "+naira(x.p)+(x.at?" at "+esc(x.at)+(x.k>1?", cheapest of "+x.k+" sellers":""):""):" · home"}</small><button data-a="swap" data-id="${i}_${j}">Change</button>${x.shop?`<button data-a="open" data-id="${esc(x.shop)}" data-n="${esc(x.n)}">Order this</button>`:""}`).join("")}</div>`).join("")}</details>`).join("");
+ return `<h1>Meal plan</h1>${builder()}${autoBox()}<select id="pd" aria-label="Length"><option value="7">One week</option><option value="30">One month</option><option value="365">One year</option></select><select id="pm" aria-label="Meals per day"><option value="3">3 meals a day</option><option value="2">2 meals a day</option><option value="1">1 meal a day</option></select>${inp("pb","Most to pay per shop meal (₦, optional)",'type="number"')}${inp("px","Foods to avoid, e.g. beans, fish")}<label><input type="checkbox" id="ph" checked> Include my home meals and mixes</label><button class="go" data-a="plan">Make my plan</button><button data-a="balplan">Plan from my balance (${naira(balance())})</button>${planNote?`<div class="box">${esc(planNote)}</div>`:""}<small>Check allergies with whoever cooks your food.</small>`+Object.entries(months).map(([m,l],k)=>`<details ${k?"":"open"}><summary><b>${m}</b></summary>${l.map(([d,i])=>`<div class="box"><b>${d.date.slice(0,10)}</b>${d.meals.map((x,j)=>`${x.p?"":plate(x,i,j)}<small>${x.p?icon(x.n)+" ":""}${esc(x.n)}${x.p?" · "+naira(x.p)+(x.at?" at "+esc(x.at)+(x.k>1?", cheapest of "+x.k+" sellers":""):""):" · home"}</small><button data-a="swap" data-id="${i}_${j}">Change whole meal</button>${x.shop?`<button data-a="open" data-id="${esc(x.shop)}" data-n="${esc(x.n)}">Order this</button>`:""}`).join("")}</div>`).join("")}</details>`).join("");
 }
 let family=[],famOrders=[];
 const member=()=>family.find(f=>f.member==user?.id);
@@ -174,6 +186,10 @@ document.body.onclick=async e=>{
  if(a=="addfood"){const n=v("nf");if(!n)return say("Type a food name.");prefs.own.push({n,g:v("ng")});prefs.like.push(n);building=true;savePrefs();render();return}
  if(a=="addmix"){const mix=v("mix")||[...document.querySelectorAll("[data-food]:checked")].map(c=>c.dataset.food).join(", ");if(!mix||(!v("mix")&&mix.split(", ").length>4))return say("Type a mix, or tick only 2 to 4 foods.");prefs.combos.push(mix);building=true;savePrefs();render();return}
  if(a=="delmix"){prefs.combos.splice(+id,1);building=true;savePrefs();render();return}
+ if(a=="food"||a=="setfood"){
+  if(a=="food")pickAt=pickAt==id?"":id;
+  else{const [i,j,k]=pickAt.split("_").map(Number),l=parts(plan[i].meals[j].n);l[k]=id;plan[i].meals[j]={n:l.join(", ")};pickAt="";keep()}
+  const y=scrollY,keepv=["pd","pm","pb","px"].map(t=>[t,v(t)]);render();keepv.forEach(([t,val])=>$(t).value=val);scrollTo(0,y);return}
  if(a=="swap"){const [i,j]=id.split("_").map(Number),l=pool().filter(d=>d.n!=plan[i].meals[j].n);if(!l.length)return say("No other dish to choose.");plan[i].meals[j]=l[Math.random()*l.length|0];keep();const y=scrollY;render();scrollTo(0,y);return}
  if(a=="sub"){sub=id;render();return}
  if(a=="again"){const o=mine.find(o=>o.id==id);try{shop=shops.find(s=>s.id==o.shop_id)||check(await db.from("shops").select("*").eq("id",o.shop_id).single());await extra();cart={};o.cart.forEach(i=>{if(menu.some(d=>d.id==i.id&&!d.sold_out&&d.portions!==0))cart[i.id]={qty:i.qty,ex:new Set(i.extras||[])}});if(!reviews.some(r=>r.shop_id==shop.id))reviews.push(...check(await db.from("reviews").select("*").eq("shop_id",shop.id)));render();scrollTo(0,0);say("Check your cart, then place the order.")}catch(err){say(err.message)}return}
