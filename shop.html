@@ -54,6 +54,18 @@ body{font-size:14px}button,input,select{font-size:14px}button{padding:9px 14px;m
 .rounds button{width:64px;font-size:11px;line-height:1.25}.rounds span{width:54px;height:54px;font-size:26px}.chips button{padding:7px 12px;font-size:13px}
 .strip button{width:40%;font-size:13px}.meals button{width:104px}.meals b{font-size:12px;line-height:1.3}.pic{height:160px;border-radius:14px}.info b{font-size:1rem}.heart{width:36px;height:36px}
 .tabbar{padding:5px 4px}.tabbar button{font-size:11px;padding:6px 0}.tabbar svg{width:20px;height:20px}.shot:has(img[src*="-ai."])::after{content:"AI image";position:absolute;right:6px;bottom:6px;background:#000a;color:#fff;border-radius:5px;padding:1px 6px;font-size:10px}
+#mode{display:none}*{scrollbar-width:none}::-webkit-scrollbar{display:none}
+.top{border:1px solid var(--line);border-radius:24px;box-shadow:0 4px 18px #0000000d;margin:4px 0 20px;background:var(--card)}
+.toprow{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}.toprow>i{font-style:normal;font-size:24px}
+.toprow .loc{flex:1;min-width:0;text-align:left;background:none;border:0;margin:0;padding:0 6px}.loc small{display:block;font-size:10px;letter-spacing:2px;font-weight:700}
+.pill{width:auto;margin:0;white-space:nowrap;background:var(--hi);border:0}.me{width:36px;height:36px;padding:0;margin:0;border-radius:50%;background:var(--pri);color:#fff}
+.top input{display:block;width:calc(100% - 24px);box-sizing:border-box;margin:12px;border-radius:12px}
+.cattabs{display:flex;gap:26px;overflow-x:auto;border-bottom:3px solid var(--line);margin-bottom:22px}.cattabs button{flex:none;width:auto;display:flex;align-items:center;gap:8px;border:0;border-radius:0;background:none;margin:0;padding:6px 0 14px;white-space:nowrap;font-weight:600}.cattabs span{font-size:24px}.cattabs .sel{box-shadow:inset 0 -3px var(--ink)}
+.chips{gap:14px;margin-bottom:8px}.chips button{padding:11px 18px}
+h2{margin:30px 0 16px;font-size:1.25rem}
+.feat{display:flex;gap:16px;overflow-x:auto}.feat .vendor{flex:none;width:86%;margin:0}
+.vendor{margin:0 0 12px;padding-bottom:18px;border-bottom:1px solid var(--line)}.pic{height:180px;border-radius:16px}.info{padding:14px 0 0;width:100%}.info b{display:block;font-size:1.05rem;margin-bottom:6px}
+.strip{gap:14px}
 </style></head><body>
 <main><div id="view">Loading…</div><p id="msg" role="status"></p></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -100,7 +112,9 @@ function shopList(){
  const rating=s=>{const r=reviews.filter(r=>r.shop_id==s.id).flatMap(r=>RATE.map(([k])=>r[k]).filter(Boolean));return r.length?r.reduce((a,b)=>a+b,0)/r.length:0};
  const shown=l.filter(s=>(!kind||dishes.some(d=>d.shop_id==s.id&&d.kind==kind))&&(!flt.open||s.is_open)&&(!flt.deals||deals.some(d=>d.shop_id==s.id)));
  if(flt.top)shown.sort((a,b)=>rating(b)-rating(a));
- return chips+strip+row+(shown.length?"<h2>Restaurants</h2>":"<p>No shop matches this yet.</p>")+[...shown].sort((a,b)=>favs.includes(b.id)-favs.includes(a.id)).map(s=>`<div class="vendor"><div class="pic${s.is_open?"":" shut"}">${s.photo_url?`<img src="${esc(s.photo_url)}" alt="">`:"<span>🍲</span>"}<button class="heart" data-a="fav" data-id="${s.id}" aria-label="Favourite">${favs.includes(s.id)?"❤️":"🤍"}</button>${s.is_open?"":`<em>🔒 CLOSED</em>`}</div><button class="info" data-a="open" data-id="${s.id}"><b>${esc(s.name)}${s.verified?` <i>✔</i>`:""}</b><small>${stars(s.id)}${km(s)!=null?" · 🛵 "+km(s).toFixed(1)+" km":""} · ${esc(s.food_type)}</small></button></div>`).join("")||"<p>No shops found.</p>";
+ const featured=[...shown].sort((a,b)=>b.is_open-a.is_open||rating(b)-rating(a)).slice(0,5);
+ const card=s=>`<div class="vendor"><div class="pic${s.is_open?"":" shut"}">${s.photo_url?`<img src="${esc(s.photo_url)}" alt="">`:"<span>🍲</span>"}<button class="heart" data-a="fav" data-id="${s.id}" aria-label="Favourite">${favs.includes(s.id)?"❤️":"🤍"}</button>${s.is_open?"":"<em>🔒 CLOSED</em>"}</div><button class="info" data-a="open" data-id="${s.id}"><b>${esc(s.name)}${s.verified?" <i>✔</i>":""}</b><small>${stars(s.id)}${km(s)!=null?" · 🛵 "+km(s).toFixed(1)+" km":""} · ${esc(s.food_type)}</small></button></div>`;
+ return chips+(shown.length?`<h2>Featured</h2><div class="feat">${featured.map(card).join("")}</div>`:"")+strip+(shown.length?"<h2>All restaurants</h2>":"<p>No shop matches this yet.</p>")+[...shown].sort((a,b)=>favs.includes(b.id)-favs.includes(a.id)).map(card).join("")+row;
 }
 const HOME=["Akara and pap","Yam and egg sauce","Beans and plantain","Jollof rice and chicken","Egusi soup and pounded yam","Fried rice and fish","Okra soup and eba","Moi moi and custard","Vegetable soup and amala","Spaghetti and fish","Ofada rice and stew","Pepper soup","Bread and tea","Porridge yam"];
 let dishes=[],plan=[];try{plan=JSON.parse(localStorage.getItem("plan"))||[]}catch(e){}
@@ -222,7 +236,7 @@ function render(){
   return;
  }
  if(!shop){
-  $("view").innerHTML=(user?nav():"")+`<div class="hero"><button class="loc" data-a="near">📍 ${here?"Shops near you":"Set my location"} ⌄</button><h1>What are you eating today?</h1>${inp("q","Search food or shop",`value="${esc(term)}"`)}</div>${user?`<button class="go" data-a="tab" data-id="Vouchers">👛 Fund wallet · ${naira(balance())}</button>`:`<small>Log in or create an account to fund your wallet and get vouchers.</small>`}<div class="rounds">${[["","All","🛍️"],["Carbohydrates","Rice & swallow","🍛"],["Protein","Protein","🍗"],["Soups","Soups","🍲"],["Fast food","Fast food","🍔"],["Drinks","Drinks","🥤"],["Pastries","Pastries","🥐"],["Snacks","Snacks","🍿"],["Vegetables & fruits","Veg & fruit","🥗"],["Fine dining","Fine dining","🍽️"],["Budget meals","Budget","💰"]].map(([k,n,i])=>`<button data-a="kind" data-id="${k}" class="${kind==k?"sel":""}"><span>${i}</span>${n}</button>`).join("")}</div>`+(user?"":inp("email","Email",'type="email"')+inp("pass","Password",'type="password"')+`<button class="go" data-a="login">Log in</button><button data-a="signup">Create account</button><small>By creating an account you agree to our <a href="privacy.html">terms and privacy policy</a>.</small>`)+`<div id="list">${shopList()}</div>`;
+  $("view").innerHTML=(user?nav():"")+`<div class="top"><div class="toprow"><i>🍲</i><button class="loc" data-a="near"><small>DELIVERY TO</small><b>${here?"Near you":"Set location"} ⌄</b></button>${user?`<button class="pill" data-a="tab" data-id="Vouchers">👛 ${naira(balance())}</button><button class="me" data-a="tab" data-id="Profile" aria-label="Profile">${esc((user.email||"?")[0].toUpperCase())}</button>`:""}</div>${inp("q","Food, drinks, snacks etc",`value="${esc(term)}"`)}</div>${user?"":`<small>Log in or create an account to fund your wallet.</small>`}<div class="cattabs">${[["","All","🛍️"],["Carbohydrates","Rice & swallow","🍛"],["Protein","Protein","🍗"],["Soups","Soups","🍲"],["Fast food","Fast food","🍔"],["Drinks","Drinks","🥤"],["Pastries","Pastries","🥐"],["Snacks","Snacks","🍿"],["Vegetables & fruits","Veg & fruit","🥗"],["Fine dining","Fine dining","🍽️"],["Budget meals","Budget","💰"]].map(([k,n,i])=>`<button data-a="kind" data-id="${k}" class="${kind==k?"sel":""}"><span>${i}</span>${k?n:"Browse All"}</button>`).join("")}</div>`+(user?"":inp("email","Email",'type="email"')+inp("pass","Password",'type="password"')+`<button class="go" data-a="login">Log in</button><button data-a="signup">Create account</button><small>By creating an account you agree to our <a href="privacy.html">terms and privacy policy</a>.</small>`)+`<div id="list">${shopList()}</div>`;
   return;
  }
  const s=shop;
@@ -340,8 +354,8 @@ setInterval(async()=>{if(!user||shop||tab!="Orders")return;const r=await db.from
 db.auth.onAuthStateChange((event,session)=>{const next=session?.user??null;if(event!="INITIAL_SESSION"&&next?.id===user?.id)return;user=next;setTimeout(()=>load().catch(err=>say(err.message)))});
 </script><script>
 (()=>{const r=document.documentElement,b=document.createElement("button");b.id="mode";
-const set=d=>{r.classList.toggle("dark",d);b.textContent=d?"☀️":"🌙";b.setAttribute("aria-label",d?"Switch to light mode":"Switch to dark mode");try{localStorage.setItem("mode",d?"dark":"light")}catch(e){}};
-let d=false;try{d=localStorage.getItem("mode")=="dark"}catch(e){}
+const set=d=>{r.classList.toggle("dark",d);b.textContent=d?"☀️":"🌙";b.setAttribute("aria-label",d?"Switch to light mode":"Switch to dark mode");try{localStorage.setItem("mode2",d?"dark":"light")}catch(e){}};
+let d=false;try{d=localStorage.getItem("mode2")=="dark"}catch(e){}
 document.body.appendChild(b);set(d);b.onclick=e=>{e.stopPropagation();set(!r.classList.contains("dark"))}})();
 </script>
 <script>try{localStorage.setItem("role","customer")}catch(e){}</script>
