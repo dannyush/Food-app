@@ -42,6 +42,7 @@ body{background:#fff}
 .sheet{background:var(--bg);margin:-24px -16px 0;border-radius:28px 28px 0 0;padding:20px 16px;position:relative}
 .prow{display:flex;align-items:center;gap:16px;width:100%;margin:0;padding:20px 4px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;color:var(--ink);text-align:left;font-size:1.05rem;list-style:none;cursor:pointer}
 .prow::-webkit-details-marker{display:none}.prow svg{width:24px;height:24px}.prow span{flex:1}.prow b{color:var(--mut);font-size:1.4rem}.inner{padding:8px 0}
+a.prow{box-sizing:border-box;text-decoration:none}
 </style></head><body>
 <main><div id="view">Loading…</div><p id="msg" role="status"></p></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -186,7 +187,7 @@ function profileView(){
  return `<div class="phead"><h1>Hello, ${esc(name)}!</h1></div><div class="sheet"><h2>Profile</h2>`
  +row("bag","Order history","Orders")+fold("user","Account",nameBox()+`<small>${esc(user.email)}</small>`+(user?`<button data-a="out">Log out</button><button data-a="delacc">Delete my account</button>${blocks.map(x=>`<button data-a="unblock" data-id="${x.blocked}">Unblock ${esc(x.label)}</button>`).join("")}`:""))
  +row("family","Family","Family")+row("card","Payments and vouchers","Vouchers")+row("plate","Meal plan and bills","Plan")
- +fold("gear","App settings",`<button data-a="theme">Switch light or dark mode</button>`)
+ +`<a class="prow" href="index.html?role=seller">${svg(I.home)}<span>Switch to selling</span><b>›</b></a>`+fold("gear","App settings",`<button data-a="theme">Switch light or dark mode</button>`)
  +fold("help","FAQ",`<p><b>Why can’t I see a shop?</b><br>Only verified shops are listed.</p><p><b>Why is my funding pending?</b><br>It stays pending until payment is confirmed.</p><p><a href="privacy.html">Terms and privacy policy</a></p>`)+`</div>`;
 }
 const ready=x=>x.kind=="discount"&&x.status=="active"&&new Date(x.available_from)<=new Date();
@@ -325,4 +326,5 @@ const set=d=>{r.classList.toggle("dark",d);b.textContent=d?"☀️":"🌙";b.set
 let d=false;try{d=localStorage.getItem("mode")=="dark"}catch(e){}
 document.body.appendChild(b);set(d);b.onclick=e=>{e.stopPropagation();set(!r.classList.contains("dark"))}})();
 </script>
+<script>try{localStorage.setItem("role","customer")}catch(e){}</script>
 </body></html>
