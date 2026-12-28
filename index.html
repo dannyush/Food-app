@@ -79,7 +79,7 @@ function page(){
 }
 const $=i=>document.getElementById(i),v=i=>$(i).value.trim();
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const KINDS=["Food","Drinks","Pastries","Snacks","Fast food","Fine dining","Budget meals","Other"];
+const KINDS=["Protein","Carbohydrates","Soups","Vegetables & fruits","Drinks","Pastries","Snacks","Fast food","Fine dining","Budget meals","Other"];
 let aiData="",CATS=["Combo","Breakfast","Lunch","Dinner","Drinks","Other"];
 const opts=()=>CATS.map(c=>`<option>${c}</option>`).join("");
 const say=t=>$("msg").textContent=t;
