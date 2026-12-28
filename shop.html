@@ -22,6 +22,15 @@ main{padding-bottom:110px}
 .tabbar button{flex:1;max-width:100px;border:0;margin:0;padding:8px 0;font-size:12px}
 #msg:not(:empty){bottom:76px}
 .plate{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}.tile{border-radius:14px;background:var(--hi);border:0;margin:0;padding:7px 4px;font-size:13px}.tile i{font-style:normal;font-size:15px;margin-right:4px}
+:root{--bg:#fff;--hi:#fff1e8}@media(prefers-color-scheme:dark){:root{--bg:#101314;--hi:#2a211e}}
+.hero{background:none;color:var(--ink);padding:16px 16px 6px;margin-bottom:8px}.hero h1{font-size:1.5rem}.hero input{background:var(--line);padding:15px 20px;border-radius:16px}
+.loc{width:auto;border:0;background:var(--hi);padding:8px 14px}
+.tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:3px solid var(--line);margin-bottom:14px}.tabs button{flex:none;width:auto;border:0;background:none;border-radius:0;margin:0;color:var(--mut)}.tabs .sel{color:var(--pri);box-shadow:inset 0 -3px var(--pri)}
+.vendor{margin-bottom:24px}.pic{position:relative;height:190px;border-radius:20px;overflow:hidden;background:var(--hi);display:grid;place-items:center}.pic img{position:absolute;width:100%;height:100%;object-fit:cover}.pic span{font-size:64px}
+.heart{position:absolute;top:10px;right:10px;width:46px;height:46px;padding:0;margin:0;box-shadow:0 2px 8px #0003}.pic em{position:absolute;left:10px;bottom:10px;background:#000b;color:#fff;border-radius:99px;padding:4px 12px;font-style:normal}
+.info{text-align:left;border:0;background:none;border-radius:0;padding:10px 2px;margin:0}.info b{font-size:1.15rem}.info i{color:#0a9d5e;font-style:normal}
+.tabbar{left:10px;right:10px;bottom:10px;border-radius:99px;border:1px solid var(--line);box-shadow:0 6px 24px #0002;max-width:540px;margin:auto}.tabbar button{border-radius:99px}.tabbar button i{display:block;font-style:normal;font-size:20px}.tabbar .go{background:var(--hi);border:0;color:var(--pri)}
+main{padding-bottom:130px}#msg:not(:empty){bottom:100px}
 </style></head><body>
 <main><div id="view">Loading…</div><p id="msg" role="status"></p></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -54,14 +63,15 @@ function sellers(){
  const l=offers(),total=parts(meal).length;
  return `<h2>Sellers of ${esc(meal)}</h2><button data-a="find" data-id="">✕ All shops</button><div style="display:flex;gap:6px;overflow-x:auto">${[["near","Closest"],["top","Top seller"],["rate","Best rated"],["cheap","Cheapest"]].map(([k,t])=>`<button data-a="sort" data-id="${k}" class="${sort==k?"go":""}">${t}</button>`).join("")}</div>`+(sort=="near"&&!here?`<button data-a="near">Allow location to sort by distance</button>`:"")+(l.map(o=>`<div class="box"><b>${esc(o.s.name)}</b><small>${stars(o.s.id)}${km(o.s)!=null?" · "+km(o.s).toFixed(1)+" km":""} · ${sold[o.s.id]||0} delivered${o.s.is_open?"":" · Closed"}</small><small>${esc([o.d.name,...o.ex.map(e=>e.n)].join(" + "))}: ${naira(o.p)} (${o.n} of ${total} foods)</small><button class="go" data-a="open" data-id="${o.s.id}" data-n="${esc(o.d.name)}" data-x="${esc(o.ex.map(e=>e.n).join("|"))}">Order from here</button></div>`).join("")||"<p>No shop sells this yet.</p>");
 }
+let favs=[];try{favs=JSON.parse(localStorage.getItem("favs"))||[]}catch(e){}
 function shopList(){
  if(meal)return sellers();
  const picks=[...new Set(dishes.map(d=>d.name))].slice(0,12),row=picks.length?`<h3>Pick a meal</h3><div style="display:flex;gap:6px;overflow-x:auto">${picks.map(n=>`<button data-a="find" data-id="${esc(n)}" style="flex:none;width:auto">${icon(n)} ${esc(n)}</button>`).join("")}</div>`:"";
  const t=term.toLowerCase(),l=shops.filter(s=>(s.name+" "+s.food_type+" "+s.address).toLowerCase().includes(t));
  if(here)l.sort((a,b)=>(km(a)??1e9)-(km(b)??1e9));
- const chips=`<div style="display:flex;gap:6px;overflow-x:auto">${["",...KINDS].map(k=>`<button data-a="kind" data-id="${k}" class="${kind==k?"go":""}" style="flex:none;width:auto">${k||"All"}</button>`).join("")}</div>`;
+ const chips=`<div class="tabs">${["",...KINDS].map(k=>`<button data-a="kind" data-id="${k}" class="${kind==k?"sel":""}">${k||"Browse all"}</button>`).join("")}</div>`;
  const shown=kind?l.filter(s=>dishes.some(d=>d.shop_id==s.id&&d.kind==kind)):l;
- return chips+row+(kind&&!shown.length?"<p>No shop has this category yet.</p>":"")+shown.map(s=>`<div class="box">${s.photo_url?`<img class="cover" src="${esc(s.photo_url)}" alt="">`:""}<b>${esc(s.name)}${s.verified?" ✔":""}</b><small>${esc(s.food_type)} · ${stars(s.id)}${km(s)!=null?" · "+km(s).toFixed(1)+" km":""}${s.is_open?"":" · Closed"}</small><button class="go" data-a="open" data-id="${s.id}">View menu</button></div>`).join("")||"<p>No shops found.</p>";
+ return chips+row+(kind&&!shown.length?"<p>No shop has this category yet.</p>":"")+[...shown].sort((a,b)=>favs.includes(b.id)-favs.includes(a.id)).map(s=>`<div class="vendor"><div class="pic">${s.photo_url?`<img src="${esc(s.photo_url)}" alt="">`:"<span>🍲</span>"}<button class="heart" data-a="fav" data-id="${s.id}" aria-label="Favourite">${favs.includes(s.id)?"❤️":"🤍"}</button>${s.is_open?"":`<em>Closed</em>`}</div><button class="info" data-a="open" data-id="${s.id}"><b>${esc(s.name)}${s.verified?` <i>✔</i>`:""}</b><small>${stars(s.id)}${km(s)!=null?" · 🛵 "+km(s).toFixed(1)+" km":""} · ${esc(s.food_type)}</small></button></div>`).join("")||"<p>No shops found.</p>";
 }
 const HOME=["Akara and pap","Yam and egg sauce","Beans and plantain","Jollof rice and chicken","Egusi soup and pounded yam","Fried rice and fish","Okra soup and eba","Moi moi and custard","Vegetable soup and amala","Spaghetti and fish","Ofada rice and stew","Pepper soup","Bread and tea","Porridge yam"];
 let dishes=[],plan=[];try{plan=JSON.parse(localStorage.getItem("plan"))||[]}catch(e){}
@@ -144,7 +154,7 @@ function billsView(){
  `<h2>Bills you can pay</h2>`+(toPay.map(b=>`<div class="box"><b>${esc(b.from_email)}</b><small>${esc(b.items)} ${naira(b.amount)}. Asked for ${b.asked}%.</small>${inp("p"+b.id,"Percent you pay",`type="number" value="${b.asked}"`)}<button class="go" data-a="paybill" data-id="${b.id}">Pay from my funds</button><button data-a="nobill" data-id="${b.id}">Decline</button></div>`).join("")||"<small>No bills waiting.</small>")+
  `<h2>Fund several accounts</h2><textarea id="many" rows="3" style="width:100%;font:inherit;border-radius:12px;padding:10px" placeholder="One email per line"></textarea>${inp("each","Amount for each (₦5,000 or more)",'type="number"')}<button data-a="fundmany">Fund all</button><h2>History</h2>`+(past.map(b=>`<div class="box"><small>${b.payer==user.id?"From "+esc(b.from_email):"Sent to "+esc(b.to_email)} · ${b.status}${b.paid>0?" · "+naira(b.paid):""}</small>${esc(b.items)}</div>`).join("")||"<small>Nothing yet.</small>");
 }
-const nav=()=>`<div class="tabbar">${["Shops","Orders","Vouchers","Plan","Family"].map(t=>`<button data-a="tab" data-id="${t}" class="${t==tab?"go":""}">${t=="Vouchers"?"Wallet":t}</button>`).join("")}</div>`;
+const nav=()=>`<div class="tabbar">${["Shops","Orders","Vouchers","Plan","Family"].map(t=>`<button data-a="tab" data-id="${t}" class="${t==tab?"go":""}"><i>${({Shops:"🏠",Orders:"🧾",Vouchers:"👛",Plan:"🍽️",Family:"👨‍👩‍👧"})[t]}</i>${t=="Vouchers"?"Wallet":t}</button>`).join("")}</div>`;
 const ready=x=>x.kind=="discount"&&x.status=="active"&&new Date(x.available_from)<=new Date();
 const summary=()=>{const g={};vouchers.filter(ready).forEach(x=>(g[x.pct]=g[x.pct]||[]).push(x));const later=vouchers.filter(x=>x.kind=="discount"&&x.status=="active"&&!ready(x)).map(x=>new Date(x.available_from)).sort((a,b)=>a-b);return Object.entries(g).map(([p,l])=>`<div class="box"><b>${l.length} × ${p}% off one meal</b><button data-a="gift" data-id="${l[0].id}">Gift one to a friend</button></div>`).join("")+(later.length?`<small>${later.length} more unlock later, next on ${later[0].toDateString()}.</small>`:"")};
 const discSelect=id=>{const l=[...new Map(vouchers.filter(ready).map(x=>[x.pct+(x.category||""),x])).values()];return l.length?`<select id="${id}" aria-label="Discount"><option value="">No discount (discounts need account funds)</option>${l.map(x=>`<option value="${x.id}">${x.pct}% off one meal${x.category?" ("+esc(x.category)+" only)":""}</option>`).join("")}</select>`:""};
@@ -160,7 +170,7 @@ function render(){
   return;
  }
  if(!shop){
-  $("view").innerHTML=(user?nav():"")+`<div class="hero"><h1>What are you eating today?</h1>${inp("q","Search food or shop",`value="${esc(term)}"`)}</div>${user?`<button class="go" data-a="tab" data-id="Vouchers">👛 Fund wallet · ${naira(balance())}</button>`:`<small>Log in or create an account to fund your wallet and get vouchers.</small>`}<div class="cats">${[["🍛","Rice"],["🍲","Soup"],["🥟","Snacks"],["🥤","Drinks"],["🍞","Bakery"],["🛒","Grocery"]].map(([i,n])=>`<button data-a="cat" data-id="${n}"><span>${i}</span>${n}</button>`).join("")}</div>`+(user?"":inp("email","Email",'type="email"')+inp("pass","Password",'type="password"')+`<button class="go" data-a="login">Log in</button><button data-a="signup">Create account</button><small>By creating an account you agree to our <a href="privacy.html">terms and privacy policy</a>.</small>`)+`<button data-a="near">${here?"Sorted by distance":"Show shops near me"}</button><div id="list">${shopList()}</div>`+(user?`<button data-a="out">Log out</button><button data-a="delacc">Delete my account</button>${blocks.map(x=>`<button data-a="unblock" data-id="${x.blocked}">Unblock ${esc(x.label)}</button>`).join("")}`:"");
+  $("view").innerHTML=(user?nav():"")+`<div class="hero"><button class="loc" data-a="near">📍 ${here?"Shops near you":"Set my location"} ⌄</button><h1>What are you eating today?</h1>${inp("q","Search food or shop",`value="${esc(term)}"`)}</div>${user?`<button class="go" data-a="tab" data-id="Vouchers">👛 Fund wallet · ${naira(balance())}</button>`:`<small>Log in or create an account to fund your wallet and get vouchers.</small>`}<div class="cats">${[["🍛","Rice"],["🍲","Soup"],["🥟","Snacks"],["🥤","Drinks"],["🍞","Bakery"],["🛒","Grocery"]].map(([i,n])=>`<button data-a="cat" data-id="${n}"><span>${i}</span>${n}</button>`).join("")}</div>`+(user?"":inp("email","Email",'type="email"')+inp("pass","Password",'type="password"')+`<button class="go" data-a="login">Log in</button><button data-a="signup">Create account</button><small>By creating an account you agree to our <a href="privacy.html">terms and privacy policy</a>.</small>`)+`<button data-a="near">${here?"Sorted by distance":"Show shops near me"}</button><div id="list">${shopList()}</div>`+(user?`<button data-a="out">Log out</button><button data-a="delacc">Delete my account</button>${blocks.map(x=>`<button data-a="unblock" data-id="${x.blocked}">Unblock ${esc(x.label)}</button>`).join("")}`:"");
   return;
  }
  const s=shop;
@@ -250,6 +260,7 @@ document.body.onclick=async e=>{
   if(a=="out")check(await db.auth.signOut());
   if(a=="near"){const p=await new Promise((ok,no)=>navigator.geolocation.getCurrentPosition(ok,()=>no(new Error("Allow location and try again."))));here=p.coords;await findShops();render()}
   if(a=="find"){meal=id;tab="Shops";shop=null;if(id)await findShops();render();scrollTo(0,0)}
+  if(a=="fav"){favs=favs.includes(id)?favs.filter(x=>x!=id):[...favs,id];try{localStorage.setItem("favs",JSON.stringify(favs))}catch(e){}if($("list"))$("list").innerHTML=shopList()}
   if(a=="kind"){kind=id;render()}
   if(a=="sort"){sort=id;render()}
   if(a=="open"){shop=shops.find(s=>s.id==id);cart={};await extra();const want=menu.find(d=>d.name==b.dataset.n&&!d.sold_out&&d.portions!==0);if(want)cart[want.id]={qty:1,ex:new Set((b.dataset.x||"").split("|").filter(Boolean))};render();scrollTo(0,0)}
