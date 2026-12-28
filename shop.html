@@ -57,7 +57,7 @@ const price=d=>{const day=new Date().getDay(),on=d.deal_pct&&(d.deal_when=="dail
 const km=s=>{if(!here||s.lat==null)return null;const r=Math.PI/180,a=Math.sin((s.lat-here.latitude)*r/2)**2+Math.cos(here.latitude*r)*Math.cos(s.lat*r)*Math.sin((s.lng-here.longitude)*r/2)**2;return 12742*Math.asin(Math.sqrt(a))};
 const stars=id=>{const r=reviews.filter(r=>r.shop_id==id);return r.length?"★ "+(r.reduce((a,r)=>{const g=RATE.map(([k])=>r[k]).filter(Boolean);return a+g.reduce((x,y)=>x+y,0)/g.length},0)/r.length).toFixed(1)+" ("+r.length+")":"New"};
 const total=()=>menu.reduce((a,d)=>{const c=cart[d.id];return c?a+c.qty*(price(d)+(d.extras||[]).filter(e=>c.ex.has(e.n)).reduce((t,e)=>t+e.p,0)):a},0);
-const KINDS=["Food","Drinks","Pastries","Snacks","Fast food","Fine dining","Budget meals","Other"];
+const KINDS=["Protein","Carbohydrates","Soups","Vegetables & fruits","Drinks","Pastries","Snacks","Fast food","Fine dining","Budget meals","Other"];
 let kind="",meal="",sort="near",sold={};
 function offers(){
  const want=parts(meal).map(w=>w.toLowerCase()),out=[];
