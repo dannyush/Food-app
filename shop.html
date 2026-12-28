@@ -33,6 +33,10 @@ main{padding-bottom:110px}
 main{padding-bottom:130px}#msg:not(:empty){bottom:100px}
 :root{--bg:#fff;--card:#fff;--ink:#1b1a1f;--mut:#6b6872;--line:#e8e6ec;--hi:#fff1e8;--pri:#0f766e;color-scheme:light}
 body{background:#fff}
+:root.dark{--bg:#101314;--card:#1b1f22;--ink:#f0f2f4;--mut:#9aa0a6;--line:#343a40;--hi:#2f2421;--pri:#17968a;color-scheme:dark}
+:root.dark body{background:var(--bg)}:root.dark input,:root.dark select{background:#1b1f22;border-color:var(--line)}:root.dark .hero span{background:var(--card)}
+#mode{position:absolute;top:10px;right:10px;width:44px;height:44px;padding:0;margin:0;border-radius:50%;z-index:20;background:var(--card);border:1px solid var(--line)}.hero{padding-right:64px}
+.bar{height:10px;border-radius:9px;background:var(--line);overflow:hidden;margin:8px 0}.bar i{display:block;height:100%;background:var(--pri)}.ava{display:inline-grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--hi);margin-right:8px;font-weight:700}
 </style></head><body>
 <main><div id="view">Loading…</div><p id="msg" role="status"></p></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -144,10 +148,21 @@ function planView(){
 }
 let family=[],famOrders=[];
 const member=()=>family.find(f=>f.member==user?.id);
+let people={};
+const nameOf=(id,e)=>people[id]?"@"+people[id]:e;
+const nameBox=()=>`<div class="box"><b>${people[user.id]?"Your username: @"+esc(people[user.id]):"Choose a username"}</b>${inp("un","New username (letters, numbers, _)",'maxlength="20"')}<button data-a="uname">Save username</button></div>`;
+const rules=f=>`<details><summary><b>Nickname and rules</b></summary>${inp("nk"+f.id,"Nickname",`value="${esc(f.nickname||"")}"`)}${inp("dl"+f.id,"Daily limit (₦), blank for none",`type="number" value="${f.daily_limit??""}"`)}<small>Block these foods:</small>${KINDS.map(k=>`<label style="display:block"><input type="checkbox" style="width:auto" class="bk${f.id}" value="${k}" ${(f.blocked||[]).includes(k)?"checked":""}> ${k}</label>`).join("")}<button data-a="rules" data-id="${f.id}">Save rules</button></details>`;
+const limits=m=>`<small>Daily limit: ${m.daily_limit!=null?naira(m.daily_limit):"none"}${(m.blocked||[]).length?" · Not allowed: "+esc(m.blocked.join(", ")):""}</small>`;
 function familyView(){
  const m=member(),btn=(a,id,t)=>`<button data-a="${a}" data-id="${id}">${t}</button>`;
- if(m)return `<h1>Family</h1><div class="box"><b>Bill paid by ${esc(m.owner_email)}</b><small>Weekly limit ${naira(m.weekly_limit)}. They can see orders paid by the family.</small>${m.accepted?"":btn("accept",m.id,"Accept invite")}${btn("leave",m.id,"Leave family")}</div>`+(m.accepted&&m.plan?`<h2>Family meal plan</h2>`+m.plan.filter(d=>new Date(d.date)>=new Date(new Date().toDateString())).slice(0,7).map(d=>`<div class="box"><b>${esc(d.date)}</b><small>${d.meals.map(x=>esc(x.n)).join(", ")}</small></div>`).join(""):"");
- return `<h1>Family</h1>`+family.map(f=>{const o=famOrders.filter(o=>o.family_id==f.id),spent=o.filter(o=>new Date(o.created_at)>Date.now()-6048e5&&!["rejected","refunded"].includes(o.status)).reduce((a,o)=>a+Number(o.voucher),0);return `<div class="box"><b>${esc(f.member_email)}</b><small>${f.accepted?"Spent "+naira(spent)+" of "+naira(f.weekly_limit)+" in 7 days":"Invite not accepted yet"}</small>${o.slice(0,5).map(o=>`<small>${esc(o.items)} ${naira(o.voucher)} · ${o.status}</small>`).join("")}${inp("l"+f.id,"New weekly limit",'type="number"')}${btn("limit",f.id,"Change limit")}${btn("leave",f.id,"Remove")}</div>`}).join("")+`<h2>Add a member</h2>${inp("me","Their account email",'type="email"')}${inp("ml","Weekly limit (₦)",'type="number"')}<button class="go" data-a="invite">Invite</button>`+(family.length?`<button data-a="share">Share my meal plan</button>`:"");
+ const week=l=>l.filter(o=>new Date(o.created_at)>Date.now()-6048e5&&!["rejected","refunded"].includes(o.status)).reduce((a,o)=>a+Number(o.voucher||0),0);
+ const bar=(used,max)=>`<div class="bar"><i style="width:${max>0?Math.min(100,used/max*100):0}%"></i></div><small>${naira(used)} used · ${naira(Math.max(0,max-used))} left of ${naira(max)} (7 days)</small>`;
+ const hist=l=>l.slice(0,5).map(o=>`<small>${new Date(o.created_at).toLocaleDateString()} · ${esc(o.items)} · ${naira(o.voucher||0)} · ${esc(o.status)}</small>`).join("")||"<small>No family orders yet.</small>";
+ const who=e=>`<span class="ava">${esc((e||"?")[0].toUpperCase())}</span><b>${esc(e)}</b>`;
+ const meals=p=>(p||[]).filter(d=>new Date(d.date)>=new Date(new Date().toDateString())).slice(0,7).map(d=>`<div class="box"><b>${esc(d.date.slice(0,10))}</b><small>${d.meals.map(x=>esc(x.n)).join(" · ")}</small></div>`).join("");
+ if(m){const o=mine.filter(o=>o.family_id==m.id);return `<h1>Family</h1>${nameBox()}<div class="box">${who(nameOf(m.owner,m.owner_email))}<small>Pays your family meals and can see those orders.</small>${m.accepted?bar(week(o),m.weekly_limit)+"<h3>Recent orders</h3>"+hist(o):btn("accept",m.id,"Accept invite")}${m.accepted?limits(m)+`<h3>Add money to the family account</h3>${inp("ffund","Amount (₦5,000 or more)",'type="number"')}<button class="go" data-a="ffund">Fund family</button>`:""}${btn("leave",m.id,"Leave family")}</div>`+(m.accepted&&m.plan?"<h2>Family meal plan</h2>"+meals(m.plan):"")}
+ const joined=family.filter(f=>f.accepted),budget=joined.reduce((a,f)=>a+Number(f.weekly_limit),0),used=joined.reduce((a,f)=>a+week(famOrders.filter(o=>o.family_id==f.id)),0);
+ return `<h1>Family</h1>${nameBox()}<div class="box"><b>${joined.length} joined · ${family.length-joined.length} waiting</b>${bar(used,budget)}</div>`+family.map(f=>{const o=famOrders.filter(o=>o.family_id==f.id);return `<div class="box">${who(f.nickname||nameOf(f.member,f.member_email))}<small>${esc(f.member_email)}</small>${f.accepted?bar(week(o),f.weekly_limit)+hist(o):"<small>Invite not accepted yet</small>"}${inp("l"+f.id,"New weekly limit",'type="number"')}${btn("limit",f.id,"Change weekly limit")}${rules(f)}${btn("leave",f.id,"Remove")}</div>`}).join("")+`<h2>Add a member</h2>${inp("me","Their account email",'type="email"')}${inp("ml","Weekly limit (₦)",'type="number"')}<button class="go" data-a="invite">Invite</button>`+(family.length?`<button data-a="share">Share my meal plan</button>`:"");
 }
 let bills=[],sub="Meals";
 function billsView(){
@@ -201,7 +216,7 @@ async function load(){
  await findShops();
  mine=user?check(await db.from("orders").select("*").eq("customer_id",user.id).order("created_at",{ascending:false})):[];
  vouchers=user?check(await db.from("vouchers").select("*").order("created_at",{ascending:false})):[];
- family=user?(await db.from("family").select("*")).data||[]:[];famOrders=user&&family.length?(await db.from("orders").select("*").not("family_id","is",null).neq("customer_id",user.id).order("created_at",{ascending:false})).data||[]:[];
+ family=user?(await db.from("family").select("*")).data||[]:[];people=user?Object.fromEntries(((await db.rpc("family_people")).data||[]).map(p=>[p.user_id,p.username])):{};famOrders=user&&family.length?(await db.from("orders").select("*").not("family_id","is",null).neq("customer_id",user.id).order("created_at",{ascending:false})).data||[]:[];
  bills=user?(await db.from("bills").select("*")).data||[]:[];
  schedules=user?(await db.from("schedules").select("*").order("run_at")).data||[]:[];
   if(linked&&!shops.some(s=>s.id==linked)){const s=(await db.from("shops").select("*").eq("id",linked).maybeSingle()).data;if(s)shops.push(s)}
@@ -249,6 +264,9 @@ document.body.onclick=async e=>{
   const fam=async(f,args,done)=>{check(await db.rpc(f,args));await load();say(done)},lim=i=>{const n=Number(v(i));if(v(i)===""||!Number.isInteger(n)||n<0)throw new Error("Enter a limit in naira.");return n};
   if(a=="invite")await fam("invite_member",{email:v("me"),lim:lim("ml")},"Invite sent. They accept under Family.");
   if(a=="accept")await fam("accept_family",{f:id},"You joined the family.");
+  if(a=="uname")await fam("set_username",{u:v("un")},"Username saved.");
+  if(a=="rules")await fam("set_rules",{f:id,nick:v("nk"+id),daily:v("dl"+id)===""?null:lim("dl"+id),block:[...document.querySelectorAll(".bk"+id+":checked")].map(c=>c.value)},"Rules saved.");
+  if(a=="ffund"){const n=Number(v("ffund"));if(!Number.isInteger(n)||n<5000)throw new Error("Enter ₦5,000 or more.");await fam("request_fund",{v:n,friend:member().owner_email,p:"any"},"Funding requested. It is pending until paid.")}
   if(a=="limit")await fam("set_limit",{f:id,lim:lim("l"+id)},"Limit changed.");
   if(a=="leave")await fam("leave_family",{f:id},"Removed.");
   if(a=="share"){if(!plan.length)throw new Error("Make a meal plan first, under Plan.");await fam("share_plan",{p:plan.slice(0,31)},"Plan shared.")}
@@ -283,4 +301,10 @@ document.body.onclick=async e=>{
 setInterval(async()=>{if(!user||shop||tab!="Orders")return;const r=await db.from("orders").select("*").eq("customer_id",user.id).order("created_at",{ascending:false});
  if(r.data&&JSON.stringify(r.data.map(o=>o.status))!=JSON.stringify(mine.map(o=>o.status))){mine=r.data;render()}},20000);
 db.auth.onAuthStateChange((event,session)=>{const next=session?.user??null;if(event!="INITIAL_SESSION"&&next?.id===user?.id)return;user=next;setTimeout(()=>load().catch(err=>say(err.message)))});
-</script></body></html>
+</script><script>
+(()=>{const r=document.documentElement,b=document.createElement("button");b.id="mode";
+const set=d=>{r.classList.toggle("dark",d);b.textContent=d?"☀️":"🌙";b.setAttribute("aria-label",d?"Switch to light mode":"Switch to dark mode");try{localStorage.setItem("mode",d?"dark":"light")}catch(e){}};
+let d=false;try{d=localStorage.getItem("mode")=="dark"}catch(e){}
+document.body.appendChild(b);set(d);b.onclick=e=>{e.stopPropagation();set(!r.classList.contains("dark"))}})();
+</script>
+</body></html>
