@@ -42,6 +42,12 @@ input,select{background:#f4f3f6;border-color:#f4f3f6;border-radius:16px;padding:
 .hero{padding-top:64px}
 .card.dish{display:flex;flex-wrap:wrap}.card.dish img{width:100%;height:170px;object-fit:cover;border-radius:14px}.card.dish div{flex:1 1 100%}
 body{font-size:14px}button,input,select{font-size:14px}.card.dish button{flex:1 1 40%;padding:8px}.tabbar{padding:5px 4px}.tabbar button{font-size:11px}.hero{padding:56px 16px 14px}h2{font-size:1.15rem}
+.tabbar svg{display:block;margin:0 auto 3px;width:22px;height:22px}
+.earn{background:linear-gradient(135deg,#0f766e,#14a08f);color:#fff;border-radius:22px;padding:20px;margin:16px 0}.earn b{display:block;font-size:2rem;margin:6px 0}.earn small{color:#fff}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:20px}.stat{margin:0;border-radius:18px;padding:16px 10px;border:1px solid var(--line);background:var(--card);box-shadow:0 3px 14px #0000000d}.stat b{display:block;font-size:1.35rem}.stat small{display:block}
+.panel{border:1px solid var(--line);border-radius:20px;padding:16px;margin-bottom:22px}.todo{display:flex;justify-content:space-between;width:100%;margin:0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:12px 0}
+.filters{display:flex;gap:8px;overflow-x:auto;margin-bottom:16px}.filters button{flex:none;width:auto;margin:0}.filters .sel{background:var(--pri);color:#fff}
+.card.col{border-radius:20px;padding:16px;margin-bottom:16px}
 </style>
 </head>
 <body>
@@ -50,19 +56,36 @@ body{font-size:14px}button,input,select{font-size:14px}.card.dish button{flex:1 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
 const db=supabase.createClient("https://pkxtgfbvxjodpvgafram.supabase.co","sb_publishable_eqboYQtooylhbIanjLR8Bw_5dsgMAc7");
-let user=null,shop=null,menu=[],tab="Shop",x={};
+let user=null,shop=null,menu=[],tab="Home",x={};
 const TABS=["Shop","Menu","Orders","Wallet","Ads","Messages","Bookings","Reviews","Reports","Share","Verify","Support"];
 const naira=n=>"₦"+Number(n).toLocaleString();
 const card=t=>`<div class="card col">${t}</div>`;
 const list=(a,f,none)=>a.length?a.map(f).join(""):`<small>${none}</small><br>`;
 const ICON={Shop:"🏪",Menu:"🍲",Orders:"🧾",Wallet:"👛",Ads:"📣",Messages:"💬",Bookings:"📅",Reviews:"⭐",Reports:"📊",Share:"🔗",Support:"🛟",Verify:"✅",More:"☰"};
-const MAIN=["Orders","Menu","Wallet","Shop","More"];
-const nav=()=>`<div class="hero"><h1>${esc(shop.name)}${shop.verified?" ✔":""}</h1><span>${shop.is_open?"● Taking orders":"● Paused"}</span></div><div class="tabbar">${MAIN.map(t=>`<button data-t="${t}" class="${t==tab?"on":""}"><b>${ICON[t]}</b>${t}</button>`).join("")}</div>`;
+const MAIN=["Home","Orders","Menu","Wallet","More"];
+const PATH={Home:'<path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/>',Orders:'<path d="M5 8h14l1 13H4zM9 8V6a3 3 0 016 0v2"/>',Menu:'<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/>',Wallet:'<path d="M3 6h18v13H3zM3 10h18"/>',More:'<path d="M4 6h16M4 12h16M4 18h16"/>'};
+const line=t=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">${PATH[t]}</svg>`;
+let ofil="";
+function dashboard(){
+ const done=x.orders.filter(o=>o.status=="done"),since=t=>done.filter(o=>new Date(o.created_at)>=t).reduce((a,o)=>a+Number(o.amount),0);
+ const active=x.orders.filter(o=>["new","accepted","sent"].includes(o.status));
+ const r=x.reviews.flatMap(v=>["taste","neatness","service","speed","worth","packaging"].map(k=>v[k]).filter(Boolean));
+ const steps=[["Add a shop photo",shop.photo_url,"Shop"],["Describe your business",shop.about,"Shop"],["Add your phone number",shop.phone,"Shop"],["List 3 dishes",menu.length>=3,"Menu"],["Add a photo to every dish",menu.length&&menu.every(d=>d.photo_url),"Menu"],["Get verified",shop.verified,"Verify"]];
+ const got=steps.filter(z=>z[1]).length,pct=Math.round(got/steps.length*100);
+ const stat=(n,l,t)=>`<button class="stat" data-t="${t}"><b>${n}</b><small>${l}</small></button>`;
+ return `<div class="earn"><small>Delivered sales, last 7 days</small><b>${naira(since(Date.now()-6048e5))}</b><small>Today ${naira(since(new Date().setHours(0,0,0,0)))}</small></div>
+ <div class="stats">${stat(active.length,"Active orders","Orders")}${stat(done.length,"Completed","Orders")}${stat(r.length?"★ "+(r.reduce((a,b)=>a+b,0)/r.length).toFixed(1):"New","Rating","Reviews")}${stat(menu.length,"Dishes listed","Menu")}</div>
+ <div class="panel"><b>Profile strength: ${pct}%</b><div class="bar"><i style="width:${pct}%"></i></div>${steps.filter(z=>!z[1]).map(z=>`<button class="todo" data-t="${z[2]}">○ ${z[0]}<span>›</span></button>`).join("")||"<small>Your profile is complete.</small>"}</div>
+ <h3>Quick actions</h3><div class="stats">${[["Menu","➕ Add a dish"],["Ads","📣 Promote"],["Messages","💬 Messages"],["Share","🔗 Share shop"]].map(([t,n])=>`<button class="stat" data-t="${t}">${n}</button>`).join("")}</div>`;
+}
+const nav=()=>`<div class="hero"><h1>${esc(shop.name)}${shop.verified?" ✔":""}</h1><span>${shop.is_open?"● Taking orders":"● Paused"}</span></div><div class="tabbar">${MAIN.map(t=>`<button data-t="${t}" class="${t==tab?"on":""}">${line(t)}${t}</button>`).join("")}</div>`;
 function page(){
  const sum=st=>x.orders.filter(o=>o.pay!="cash"&&st.includes(o.status)).reduce((a,o)=>a+Number(o.amount),0);
- const orders=list(x.orders,o=>card(`<b>${esc(o.customer_name)} · ${esc(o.code)}</b>${shop.priority&&o.voucher>0?"<b>⭐ Priority: prepare first</b>":""}${o.reward?"<b>🎁 Loyalty: add a free drink or treat</b>":""}<small>${esc(o.items)}</small><small>${o.address?"🛵 Deliver to "+esc(o.address)+" (fee "+naira(o.fee)+")":"Pickup"}</small><small>${esc(o.customer_contact)} · ${naira(o.amount)}${o.voucher>0||o.discount>0||o.helped>0?` (discount ${naira(o.discount||0)}, voucher ${naira(o.voucher||0)}, paid by others ${naira(o.helped||0)}, collect ${naira(o.amount-(o.discount||0)-(o.voucher||0)-(o.helped||0))})`:""} · ${o.pay=="cash"?"pay on delivery":"online"} · ${o.status}</small>`+(o.want_at?`<b>Wanted: ${new Date(o.want_at).toLocaleString()}</b>`:"")+(o.status=="new"?field("p"+o.id,"Ready in how many minutes?","30",'type="number" min="1"')+`<button class="go" data-a="accept" data-id="${o.id}">Accept</button><button data-a="reject" data-id="${o.id}">Reject</button>`:["accepted","held"].includes(o.status)?`<button data-a="deliver" data-id="${o.id}">Delivered</button>`:"")),"No orders yet.");
+ const orders=list(x.orders.filter(o=>!ofil||o.status==ofil),o=>card(`<b>${esc(o.customer_name)} · ${esc(o.code)}</b>${shop.priority&&o.voucher>0?"<b>⭐ Priority: prepare first</b>":""}${o.reward?"<b>🎁 Loyalty: add a free drink or treat</b>":""}<small>${esc(o.items)}</small><small>${o.address?"🛵 Deliver to "+esc(o.address)+" (fee "+naira(o.fee)+")":"Pickup"}</small><small>${esc(o.customer_contact)} · ${naira(o.amount)}${o.voucher>0||o.discount>0||o.helped>0?` (discount ${naira(o.discount||0)}, voucher ${naira(o.voucher||0)}, paid by others ${naira(o.helped||0)}, collect ${naira(o.amount-(o.discount||0)-(o.voucher||0)-(o.helped||0))})`:""} · ${o.pay=="cash"?"pay on delivery":"online"} · ${o.status}</small>`+(o.want_at?`<b>Wanted: ${new Date(o.want_at).toLocaleString()}</b>`:"")+(o.status=="new"?field("p"+o.id,"Ready in how many minutes?","30",'type="number" min="1"')+`<button class="go" data-a="accept" data-id="${o.id}">Accept</button><button data-a="reject" data-id="${o.id}">Reject</button>`:["accepted","held"].includes(o.status)?`<button data-a="deliver" data-id="${o.id}">Delivered</button>`:"")),"No orders yet.");
  let h=`<h2>${tab}</h2>`;
+ if(tab=="Home")return dashboard();
  if(tab=="More")h+=`<div class="cats">${TABS.filter(t=>!MAIN.includes(t)).map(t=>`<button data-t="${t}"><span>${ICON[t]}</span>${t}</button>`).join("")}</div>`;
+ if(tab=="Orders")h+=`<div class="filters">${[["","All"],["new","New"],["accepted","Preparing"],["sent","Sent"],["done","Completed"]].map(([k,n])=>`<button data-of="${k}" class="${ofil==k?"sel":""}">${n} (${x.orders.filter(o=>!k||o.status==k).length})</button>`).join("")}</div>`;
  if(tab=="Orders")h+=`<button data-a="busy">${shop.is_open?"Taking orders. Tap if busy":"Paused. Tap to take orders"}</button>`+orders;
  if(tab=="Wallet"){const done=x.orders.filter(o=>o.status=="done"),app=o=>Number(o.voucher||0)+Number(o.helped||0)+Number(o.discount||0),due=Math.round(done.reduce((t,o)=>t+app(o),0)*95)/100-x.withdrawals.filter(w=>w.status!="cancelled").reduce((t,w)=>t+Number(w.amount),0),p=x.payouts[0]||{};
   h+=card(`<small>Available to withdraw, after 5% fee</small><b>${naira(due)}</b><small>Cash orders are already in your hand.</small>`)+card([["Today",new Date().setHours(0,0,0,0)],["Last 7 days",Date.now()-6048e5]].map(([n,t])=>{const o=done.filter(q=>new Date(q.created_at)>=t);return `<b>${n}: ${naira(o.reduce((a,q)=>a+Number(q.amount),0))}</b><small>${o.length} delivered orders</small>`}).join(""))+card(`<b>Bank details</b>${field("bank","Bank name",p.bank_name)}${field("acct","10-digit account number",p.account_number,'inputmode="numeric" maxlength="10"')}${field("holder","Account name",p.account_name)}<button data-a="bank">Save bank details</button><small>Changes wait 24 hours before a withdrawal.</small>`)+card(`${field("amt","Amount to withdraw","",'type="number"')}<button class="go" data-a="withdraw">Request withdrawal</button>`)+list(x.withdrawals,w=>card(`${naira(w.amount)} · ${w.status}<small>${new Date(w.created_at).toLocaleDateString()}</small>`),"No withdrawals yet.")}
@@ -224,5 +247,6 @@ d.onclick=e=>{const b=e.target.closest("button");if(!b)return;e.stopPropagation(
 document.body.appendChild(d)})();
 </script>
 <a href="shop.html" style="position:absolute;top:18px;right:64px;z-index:20;background:var(--card,#fff);color:var(--ink,#111);border-radius:99px;padding:8px 14px;text-decoration:none;font-size:13px">🍽️ Order food</a>
+<script>document.addEventListener("click",e=>{const b=e.target.closest("[data-of]");if(b){ofil=b.dataset.of;render()}});</script>
 </body>
 </html>
