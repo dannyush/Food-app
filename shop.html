@@ -159,13 +159,23 @@ function pool(){
  if($("ph").checked)list.push(...myMeals().map(n=>({n})));
  return list.filter(d=>!no.some(w=>d.n.toLowerCase().includes(w)));
 }
-// Picks randomly among the dishes eaten longest ago, so meals rotate.
+const BANK={
+Breakfast:["Akara, pap and fried egg","Yam, egg sauce and tea","Bread, fried egg and tea","Moi moi, custard and boiled egg","Plantain, egg sauce and sausage","Potatoes, egg sauce and tea","Noodles, fried egg and vegetables","Pancakes, sausage and fruit salad","Akara, bread and pap","Oats, boiled egg and fruit salad"],
+Lunch:["Jollof rice, chicken and plantain","Fried rice, turkey and coleslaw","Beans, plantain and fish","Eba, egusi soup and beef","Amala, ewedu and goat meat","White rice, stew and chicken","Pounded yam, vegetable soup and fish","Ofada rice, ayamase and beef","Yam porridge, vegetables and fish","Jollof spaghetti, chicken and salad","Semo, ogbono soup and beef"],
+Dinner:["Pepper soup, boiled yam and goat meat","Coconut rice, chicken and salad","Grilled fish, plantain and vegetables","Eba, okra soup and fish","Jollof rice, beef and moi moi","Spaghetti, fish sauce and vegetables","Potatoes, garden egg sauce and fish","Rice, beans and beef","Pounded yam, oha soup and goat meat","Chicken, chips and coleslaw"]};
+const APPS={Breakfast:["Puff puff","Buns","Chin chin","Fruit salad"],Lunch:["Spring roll","Samosa","Meat pie","Scotch egg","Plantain chips"],Dinner:["Samosa","Spring roll","Puff puff","Roasted corn","Plantain chips"]};
+const slots=n=>n==3?["Breakfast","Lunch","Dinner"]:n==2?["Lunch","Dinner"]:["Lunch"];
+const allowed=l=>{const no=(prefs.avoid||"").toLowerCase().split(",").map(t=>t.trim()).filter(Boolean);return l.filter(n=>!no.some(w=>n.toLowerCase().includes(w)))};
+const shuffle=l=>[...l].sort(()=>Math.random()-.5);
+function fullMeal(slot,last,turn,extra){
+  const l=allowed([...BANK[slot],...(slot=="Breakfast"?[]:extra)]);if(!l.length)throw new Error("No dishes left. Avoid fewer foods.");
+  const [n,...rest]=shuffle(l).sort((a,b)=>(last.get(a)??-1)-(last.get(b)??-1));last.set(n,turn);
+  return {n,a:shuffle(allowed(APPS[slot]))[0]||"",o:shuffle(rest).slice(0,3)};
+}
 function makePlan(days,meals){
- const l=pool();if(!l.length)throw new Error("No dishes match. Raise the budget or include home meals.");
- const last=new Map();let t=0;
- const pick=()=>{const c=[...l].sort((a,b)=>(last.get(a.n)??-1)-(last.get(b.n)??-1)||Math.random()-.5).slice(0,Math.max(1,Math.ceil(l.length/3)));const d=c[Math.random()*c.length|0];last.set(d.n,t++);return d};
- const start=Date.now();
- plan=Array.from({length:days},(_,i)=>({date:new Date(start+i*864e5).toDateString(),meals:Array.from({length:meals},pick)}));keep();
+  prefs.avoid=v("px");savePrefs();
+  const last=new Map(),extra=$("ph").checked?prefs.combos:[],start=Date.now();let t=0;
+  plan=Array.from({length:days},(_,i)=>({date:new Date(start+i*864e5).toDateString(),meals:slots(meals).map(sl=>fullMeal(sl,last,t++,extra))}));keep();
 }
 let planNote="";
 const balance=()=>vouchers.filter(x=>x.owner==user?.id&&x.kind=="fund"&&x.status=="active").reduce((a,x)=>a+Number(x.balance),0);
@@ -174,9 +184,9 @@ const foodKey=n=>n.toLowerCase().replace(/&|\+|,/g," ").split(/\s+/).filter(w=>w
 function balancePlan(days,meals){
  const cash=balance();if(!cash)throw new Error("You have no active funds yet. Fund your account first.");
  const max=+v("pb")||Infinity,no=v("px").toLowerCase().split(",").map(t=>t.trim()).filter(Boolean),types={};
- dishes.forEach(d=>{const s=shops.find(s=>s.id==d.shop_id),p=price(d);if(!s||!s.is_open||s.owner==user.id||d.sold_out||d.portions===0||p>max||p<=0||no.some(w=>d.name.toLowerCase().includes(w)))return;(types[foodKey(d.name)]=types[foodKey(d.name)]||[]).push({n:d.name,p,shop:s.id,at:s.name,far:km(s)??1e9})});
+ dishes.forEach(d=>{const s=shops.find(s=>s.id==d.shop_id),p=price(d);if(!s||!s.is_open||s.owner==user.id||d.sold_out||d.portions===0||p>max||p<=0||parts(d.name).length<2||no.some(w=>d.name.toLowerCase().includes(w)))return;(types[foodKey(d.name)]=types[foodKey(d.name)]||[]).push({n:d.name,p,shop:s.id,at:s.name,far:km(s)??1e9})});
  const best=Object.values(types).map(l=>{l.sort((a,b)=>a.p-b.p||a.far-b.far);return {...l[0],k:new Set(l.map(o=>o.shop)).size}}).sort((a,b)=>a.p-b.p);
- if(!best.length||best[0].p>cash)throw new Error("No shop meal fits your balance and choices.");
+ if(!best.length||best[0].p>cash)throw new Error("No shop sells a full meal within your balance yet. Tap Make my plan instead.");
  const last=new Map(),total=days*meals,out=[];let left=cash,t=0;
  while(out.length<total&&best[0].p<=left){
   const allow=left/(total-out.length);let c=best.filter(o=>o.p<=allow);if(!c.length)c=[best[0]];
@@ -209,7 +219,7 @@ function planView(){
  if(!d)return `<h1>Meal plan</h1>${form}${note}`;
  const days=`<div class="days">${plan.map((p,n)=>`<button data-a="day" data-id="${n}" class="${n==i?"sel":""}"><small>${p.date.slice(0,3)}</small><b>${p.date.slice(8,10)}</b><small>${p.date.slice(4,7)}</small></button>`).join("")}</div>`;
  const slot=j=>(d.meals.length==3?[["🌅","Breakfast"],["☀️","Lunch"],["🌙","Dinner"]]:d.meals.length==2?[["☀️","Lunch"],["🌙","Dinner"]]:[["🍽️","Meal"]])[j]||["🍽️","Meal"];
- return `<h1>Meal plan</h1>${form}${note}${days}`+d.meals.map((x,j)=>`<div class="meal"><h3>${slot(j)[0]} ${slot(j)[1]}<em>${x.p?naira(x.p):"Home"}</em></h3>${x.p?`<b>${icon(x.n)} ${esc(x.n)}</b>${x.at?`<small>at ${esc(x.at)}${x.k>1?`, cheapest of ${x.k} sellers`:""}</small>`:""}`:plate(x,i,j)}<div class="acts"><button data-a="swap" data-id="${i}_${j}">🔄 Change meal</button><button class="go" data-a="find" data-id="${esc(x.n)}">Find sellers</button>${x.shop?`<button data-a="open" data-id="${esc(x.shop)}" data-n="${esc(x.n)}">Order this</button>`:""}</div></div>`).join("")+`<small>Check allergies with whoever cooks your food.</small>`;
+ return `<h1>Meal plan</h1>${form}${note}${days}`+d.meals.map((x,j)=>`<div class="meal"><h3>${slot(j)[0]} ${slot(j)[1]}<em>${x.p?naira(x.p):"Home"}</em></h3>${x.a?`<small>Appetizer: ${icon(x.a)} <b>${esc(x.a)}</b></small><small>Main dish</small>`:""}${x.p?`<b>${icon(x.n)} ${esc(x.n)}</b>${x.at?`<small>at ${esc(x.at)}${x.k>1?`, cheapest of ${x.k} sellers`:""}</small>`:""}`:plate(x,i,j)}${x.o&&x.o.length?`<small>Or have instead:</small>${x.o.map((n,k)=>`<button class="wide" data-a="opt" data-id="${i}_${j}_${k}">${esc(n)}</button>`).join("")}`:""}<div class="acts"><button data-a="swap" data-id="${i}_${j}">🔄 Change meal</button><button class="go" data-a="find" data-id="${esc(x.p?x.n:parts(x.n)[0])}">Find sellers</button>${x.shop?`<button data-a="open" data-id="${esc(x.shop)}" data-n="${esc(x.n)}">Order this</button>`:""}</div></div>`).join("")+`<small>Check allergies with whoever cooks your food.</small>`;
 }
 let family=[],famOrders=[];
 const member=()=>family.find(f=>f.member==user?.id);
@@ -315,9 +325,10 @@ document.body.onclick=async e=>{
  if(a=="delmix"){prefs.combos.splice(+id,1);building=true;savePrefs();render();return}
  if(a=="food"||a=="setfood"){
   if(a=="food")pickAt=pickAt==id?"":id;
-  else{const [i,j,k]=pickAt.split("_"),l=parts(plan[i].meals[j].n);if(k=="add")l.push(id);else if(id)l[k]=id;else l.splice(+k,1);plan[i].meals[j]={n:l.join(", ")};pickAt="";keep()}
+  else{const [i,j,k]=pickAt.split("_"),l=parts(plan[i].meals[j].n);if(k=="add")l.push(id);else if(id)l[k]=id;else l.splice(+k,1);const{a:ap,o}=plan[i].meals[j];plan[i].meals[j]={n:l.join(", "),a:ap,o};pickAt="";keep()}
   const y=scrollY,keepv=["pd","pm","pb","px"].map(t=>[t,v(t)]);render();keepv.forEach(([t,val])=>$(t).value=val);scrollTo(0,y);return}
- if(a=="swap"){const [i,j]=id.split("_").map(Number),l=pool().filter(d=>d.n!=plan[i].meals[j].n);if(!l.length)return say("No other dish to choose.");plan[i].meals[j]=l[Math.random()*l.length|0];keep();const y=scrollY;render();scrollTo(0,y);return}
+ if(a=="swap"){const [i,j]=id.split("_").map(Number),m=plan[i].meals[j];try{plan[i].meals[j]=fullMeal(slots(plan[i].meals.length)[j],new Map([[m.n,1]]),0,prefs.combos)}catch(e){return say(e.message)}keep();const y=scrollY;render();scrollTo(0,y);return}
+  if(a=="opt"){const [i,j,k]=id.split("_").map(Number),m=plan[i].meals[j],o=[...m.o],n=o[k];o[k]=m.n;plan[i].meals[j]={n,a:m.a,o};pickAt="";keep();const y=scrollY;render();scrollTo(0,y);return}
  if(a=="sub"){sub=id;render();return}
  if(a=="again"){const o=mine.find(o=>o.id==id);try{shop=shops.find(s=>s.id==o.shop_id)||check(await db.from("shops").select("*").eq("id",o.shop_id).single());await extra();cart={};o.cart.forEach(i=>{if(menu.some(d=>d.id==i.id&&!d.sold_out&&d.portions!==0))cart[i.id]={qty:i.qty,ex:new Set(i.extras||[])}});if(!reviews.some(r=>r.shop_id==shop.id))reviews.push(...check(await db.from("reviews").select("*").eq("shop_id",shop.id)));render();scrollTo(0,0);say("Check your cart, then place the order.")}catch(err){say(err.message)}return}
  if(a=="tab"){tab=id;render();return}
